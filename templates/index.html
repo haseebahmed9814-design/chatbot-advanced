@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Axon AI</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        colors: {
+          "on-surface": "#1d1b20",
+          "surface-variant": "#e6e0e9",
+          "on-background": "#1d1b20",
+          "primary": "#4f378a",
+          "surface-container": "#f2ecf4",
+          "on-primary": "#ffffff",
+          "background": "#fdf7ff",
+          "surface-container-highest": "#e6e0e9",
+          "secondary": "#63597c",
+          "primary-container": "#6750a4",
+          "on-primary-container": "#e0d2ff",
+          "surface-container-high": "#ece6ee",
+          "on-primary-fixed": "#22005d",
+          "outline": "#7a7582",
+          "outline-variant": "#cbc4d2",
+          "surface": "#fdf7ff",
+          "surface-container-lowest": "#ffffff",
+          "on-surface-variant": "#494551",
+          "surface-container-low": "#f8f2fa",
+          /* dark mode overrides applied via CSS variables below */
+        },
+        borderRadius: { "DEFAULT": "0.5rem", "lg": "1rem", "xl": "1.5rem", "full": "9999px" },
+        spacing: {
+          xs: "0.25rem", sm: "0.5rem", md: "1rem", lg: "1.5rem",
+          xl: "2rem", "2xl": "3rem", "3xl": "4rem",
+          "sidebar-width": "280px", "container-max": "800px"
+        },
+        fontFamily: { sans: ["Inter", "sans-serif"], code: ["JetBrains Mono", "monospace"] }
+      }
+    }
+  }
+</script>
+<style>
+  body { font-family: 'Inter', sans-serif; }
+  .hide-scrollbar::-webkit-scrollbar { display: none; }
+  .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+  /* Dark mode surface overrides (Tailwind arbitrary vars won't cover dynamic dark tokens, so we use CSS vars) */
+  html.dark body { background: #0f172a; color: #e2e8f0; }
+  html.dark .dark-surface { background: #1e293b !important; }
+  html.dark .dark-surface-highest { background: #334155 !important; }
+  html.dark .dark-surface-lowest { background: #0f172a !important; }
+  html.dark .dark-border { border-color: #334155 !important; }
+  html.dark .dark-text { color: #e2e8f0 !important; }
+  html.dark .dark-text-muted { color: #94a3b8 !important; }
+  html.dark .dark-hover:hover { background: #475569 !important; }
+
+  .bubble-in { animation: bubbleIn 0.25s ease-out; }
+  @keyframes bubbleIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .typing-dot { animation: blink 1.4s infinite both; }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: 0.2; } 40% { opacity: 1; } }
+
+  #sidebar-drawer { transition: transform 0.25s ease; }
+  #sidebar-overlay { transition: opacity 0.25s ease; }
+
+  /* Markdown content inside bot bubbles */
+  .msg-content {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
+  .msg-content p { margin-bottom: 0.5em; }
+  .msg-content p:last-child { margin-bottom: 0; }
+  .msg-content strong { font-weight: 600; }
+  .msg-content ul, .msg-content ol { margin: 0.5em 0; padding-left: 1.25em; }
+  .msg-content li { margin-bottom: 0.25em; }
+  .msg-content code:not(pre code) {
+    background: rgba(0,0,0,0.08); padding: 0.1em 0.4em; border-radius: 0.25em;
+    font-family: 'JetBrains Mono', monospace; font-size: 0.85em;
+    word-break: break-word;
+  }
+  html.dark .msg-content code:not(pre code) { background: rgba(255,255,255,0.12); }
+
+  .code-block-wrapper {
+    position: relative; margin: 0.85em 0; border-radius: 0.75em;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    max-width: 100%; width: 100%;
+    background: #f8f2fa;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+  }
+  .code-block-header {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #ece6ee; color: #494551; padding: 0 1em; height: 32px;
+    font-family: 'JetBrains Mono', monospace; font-size: 0.75em; font-weight: 600; letter-spacing: 0.03em;
+    border-top-left-radius: 0.7em; border-top-right-radius: 0.7em;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  }
+  .code-lang-label {
+    display: inline-flex; align-items: center; text-transform: uppercase; color: #494551;
+  }
+  .code-sticky-track {
+    position: absolute; top: 0; bottom: 0; right: 0; width: 2.5rem;
+    pointer-events: none; z-index: 20;
+  }
+  .code-copy-btn {
+    position: sticky; top: 0.12rem; margin-left: auto; margin-right: 0.4em; margin-top: 0.12rem;
+    pointer-events: auto; width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    background: transparent !important; color: #63597c; border: none !important;
+    border-radius: 0.35rem; cursor: pointer; box-shadow: none !important;
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+  .code-copy-btn:hover { background: rgba(0,0,0,0.08) !important; color: #1d1b20; }
+  .code-copy-btn.copied { color: #16a34a !important; }
+
+  .code-block-wrapper pre {
+    background: transparent; color: #1d1b20; margin: 0;
+    padding: 1em; overflow-x: auto; font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85em; line-height: 1.6;
+    border-bottom-left-radius: 0.7em; border-bottom-right-radius: 0.7em;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Dark mode: switch code blocks to a dark theme */
+  html.dark .code-block-wrapper { background: #181524; border-color: rgba(255, 255, 255, 0.08); box-shadow: 0 4px 16px rgba(0,0,0,0.3); }
+  html.dark .code-block-header { background: #252037; color: #cbc4d2; border-bottom-color: rgba(255, 255, 255, 0.08); }
+  html.dark .code-lang-label { color: #a097b6; }
+  html.dark .code-copy-btn { color: #94a3b8; background: transparent !important; }
+  html.dark .code-copy-btn:hover { background: rgba(255,255,255,0.12) !important; color: #fff; }
+  html.dark .code-copy-btn.copied { color: #4ade80 !important; }
+  html.dark .code-block-wrapper pre { color: #e6e0e9; }
+
+  /* Syntax highlight colors -- light mode */
+  .hljs-keyword, .hljs-built_in { color: #6750a4; font-weight: 600; }
+  .hljs-string { color: #2e7d32; }
+  .hljs-number { color: #b26a00; }
+  .hljs-comment { color: #7a7582; font-style: italic; }
+  .hljs-function, .hljs-title { color: #0277bd; }
+
+  /* Syntax highlight colors -- dark mode */
+  html.dark .hljs-keyword, html.dark .hljs-built_in { color: #cfbcff; font-weight: normal; }
+  html.dark .hljs-string { color: #a8e6a3; }
+  html.dark .hljs-number { color: #ffcb8b; }
+  html.dark .hljs-comment { color: #94a3b8; }
+  html.dark .hljs-function, html.dark .hljs-title { color: #82d4f5; }
+
+  /* Thought-box dark mode */
+  html.dark .thought-box {
+    background: rgba(103, 80, 164, 0.12) !important;
+    border-color: rgba(103, 80, 164, 0.3) !important;
+  }
+
+  /* Follow-up suggestion pills */
+  .suggestion-pill {
+    background: #f2ecf4;
+    color: #4f378a;
+    border-color: #cbc4d2;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+  .suggestion-pill:hover {
+    background: #4f378a;
+    color: #ffffff;
+    border-color: #4f378a;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(79, 55, 138, 0.2);
+  }
+
+  /* Dark mode follow-up suggestion pills */
+  html.dark .suggestion-pill {
+    background: #1e293b;
+    color: #93c5fd;
+    border-color: #334155;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  }
+  html.dark .suggestion-pill:hover {
+    background: #3b82f6;
+    color: #ffffff;
+    border-color: #3b82f6;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 10px rgba(59, 130, 246, 0.3);
+  }
+</style>
+  <!-- CSS for pulse animation -->
+  <style>
+    @keyframes pulse-ring {
+      0% { transform: scale(0.8); opacity: 0.5; }
+      80% { transform: scale(1.5); opacity: 0; }
+      100% { transform: scale(1.5); opacity: 0; }
+    }
+    .recording-pulse {
+      position: relative;
+      color: #ef4444 !important; /* Tailwind red-500 */
+    }
+    .recording-pulse::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; right: 0; bottom: 0;
+      border-radius: 50%;
+      background-color: #ef4444;
+      animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+      z-index: -1;
+    }
+    @keyframes wave {
+      0%, 100% { height: 4px; }
+      50% { height: 16px; }
+    }
+    .wave-bar {
+      width: 4px;
+      background-color: #8b5cf6; /* Tailwind purple/primary */
+      border-radius: 2px;
+      animation: wave 1s ease-in-out infinite;
+    }
+    .wave-bar:nth-child(2) { animation-delay: 0.1s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.2s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(5) { animation-delay: 0.4s; }
+    
+    .recording-glow {
+      border-color: #8b5cf6 !important;
+      box-shadow: 0 0 15px rgba(139, 92, 246, 0.3) !important;
+    }
+  </style>
+</head>
+<body class="bg-surface dark-surface-lowest text-on-surface dark-text h-[100dvh] flex overflow-hidden relative">
+
+<!-- Mobile overlay -->
+<div id="sidebar-overlay" class="fixed inset-0 bg-black/30 z-40 hidden md:hidden" onclick="closeSidebar()"></div>
+
+<!-- Sidebar -->
+<aside id="sidebar-drawer" style="--sidebar-w: 260px;"
+       class="fixed md:static inset-y-0 left-0 z-50 w-[260px] md:w-[var(--sidebar-w)] flex-shrink-0 bg-surface-container dark-surface flex flex-col p-md -translate-x-full md:translate-x-0 transition-[transform,width,padding] duration-300 overflow-hidden">
+  <div class="flex items-center gap-sm mb-lg px-xs">
+    <span class="material-symbols-outlined text-primary text-[28px]" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+    <div>
+      <h1 class="font-bold text-primary text-lg leading-tight">Axon AI</h1>
+      <p class="text-[11px] text-on-surface-variant dark-text-muted leading-tight">By <span class="font-medium text-primary dark:text-blue-400">Muhammad Haseeb Ahmed</span></p>
+    </div>
+    <button class="ml-auto md:hidden p-xs dark-hover rounded-full" onclick="closeSidebar()" aria-label="Close menu">
+      <span class="material-symbols-outlined">close</span>
+    </button>
+  </div>
+
+  <button onclick="newChat()" class="flex items-center justify-center gap-sm bg-primary text-on-primary rounded-lg py-sm px-md mb-lg font-medium hover:bg-primary/90 transition-colors">
+    <span class="material-symbols-outlined text-[20px]">add</span> New Chat
+  </button>
+
+  <div class="text-on-surface dark-text text-sm font-bold tracking-wide mb-sm px-xs pt-xs">
+    Recent Chats
+  </div>
+  <div id="history-list" class="flex-1 overflow-y-auto hide-scrollbar flex flex-col gap-xs">
+    <!-- populated by JS from localStorage -->
+    <p id="history-empty" class="text-xs text-on-surface-variant dark-text-muted px-sm py-sm">No conversations yet.</p>
+  </div>
+
+  <div class="border-t border-outline-variant dark-border pt-sm mt-sm flex flex-col gap-xs">
+    <button class="flex items-center gap-sm p-sm rounded dark-hover text-sm text-on-surface-variant dark-text-muted transition-colors" onclick="openSettings()">
+      <span class="material-symbols-outlined text-[20px]">settings</span> Settings
+    </button>
+  </div>
+</aside>
+
+<!-- Settings Modal -->
+<div id="settings-overlay" class="hidden fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-md" onclick="closeSettings(event)">
+  <div class="bg-surface dark-surface-lowest rounded-xl shadow-xl w-full max-w-md p-lg" onclick="event.stopPropagation()">
+    <div class="flex items-center justify-between mb-md">
+      <h3 class="font-semibold text-lg dark-text">Settings</h3>
+      <button onclick="closeSettings()" class="p-xs rounded-full dark-hover" aria-label="Close settings">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <!-- TABS -->
+    <div class="flex gap-4 mb-4 border-b border-outline-variant/30 dark-border">
+      <button id="tab-prompt" class="pb-2 text-sm font-medium border-b-2 border-primary text-primary transition-colors" onclick="switchSettingsTab('prompt')">System Prompt</button>
+      <button id="tab-memory" class="pb-2 text-sm font-medium border-b-2 border-transparent text-on-surface-variant dark-text-muted hover:text-on-surface dark:hover:text-gray-300 transition-colors" onclick="switchSettingsTab('memory')">Memory</button>
+    </div>
+
+    <!-- PROMPT CONTENT -->
+    <div id="content-prompt" class="block">
+      <label class="block text-sm font-medium text-on-surface-variant dark-text-muted mb-xs">Assistant personality / role</label>
+      <textarea id="system-prompt-input" rows="4" class="w-full bg-surface-container-low dark-surface border border-outline-variant dark-border rounded-lg p-sm text-sm dark-text resize-none" placeholder="e.g. You are a friendly HR assistant who helps with workplace questions."></textarea>
+      <p class="text-xs text-on-surface-variant dark-text-muted mt-xs">This changes how the bot responds in new chats (existing chat history keeps its original personality).</p>
+      
+      <div class="flex justify-end gap-sm mt-lg">
+        <button onclick="resetSystemPrompt()" class="px-md py-sm rounded-lg text-sm text-on-surface-variant dark-text-muted dark-hover transition-colors">Reset</button>
+        <button onclick="saveSystemPrompt()" class="px-md py-sm rounded-lg text-sm bg-primary text-on-primary hover:bg-primary/90 transition-colors">Save</button>
+      </div>
+    </div>
+
+    <!-- MEMORY CONTENT -->
+    <div id="content-memory" class="hidden">
+      <label class="block text-sm font-medium text-on-surface-variant dark-text-muted mb-xs">Facts the AI remembers about you</label>
+      <div id="memory-list" class="max-h-[150px] overflow-y-auto mb-3 pr-2 flex flex-col gap-2">
+        <!-- populated by memory.js -->
+      </div>
+      <div class="flex gap-2">
+        <input type="text" id="memory-input" class="flex-1 bg-surface-container-low dark-surface border border-outline-variant dark-border rounded-lg p-sm text-sm dark-text" placeholder="e.g. My dog's name is Max" onkeydown="if(event.key === 'Enter') handleManualMemoryAdd()">
+        <button onclick="handleManualMemoryAdd()" class="px-md py-sm rounded-lg text-sm bg-primary text-on-primary hover:bg-primary/90 transition-colors whitespace-nowrap">Add</button>
+      </div>
+      <p class="text-xs text-on-surface-variant dark-text-muted mt-xs">The AI will also automatically save facts if you tell it to.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Sidebar Resizer (Desktop) -->
+<div id="sidebar-resizer" class="hidden md:block w-1.5 hover:w-2 bg-transparent hover:bg-primary/20 cursor-col-resize z-40 transition-all"></div>
+
+<!-- Main -->
+<div class="flex-1 flex flex-col h-full min-w-0">
+  <!-- Top bar -->
+  <header class="sticky top-0 z-30 flex justify-between items-center w-full px-3 py-2 md:px-lg md:py-md bg-surface/80 dark-surface-lowest backdrop-blur-md border-b border-outline-variant dark-border">
+    <div class="flex items-center gap-1 md:gap-md min-w-0 flex-1 mr-2">
+      <button id="sidebar-toggle-btn" class="p-xs dark-hover rounded-full text-primary hover:text-primary-container transition-colors flex items-center justify-center flex-shrink-0" onclick="toggleSidebar()" aria-label="Toggle sidebar" title="Toggle sidebar">
+        <span class="material-symbols-outlined text-[24px]">menu</span>
+      </button>
+      <h2 id="chat-title" class="font-semibold text-on-surface dark-text truncate text-sm md:text-base">New Chat</h2>
+      
+      <!-- Model Switcher -->
+      <div class="relative flex-shrink-0 flex items-center ml-2 border-l border-outline-variant/50 pl-2">
+        <button onclick="toggleModelMenu(event)" id="model-selector-btn" class="flex items-center gap-1 text-xs md:text-sm font-medium text-on-surface-variant dark-text-muted hover:text-primary transition-colors px-1 py-1 rounded hover:bg-surface-variant dark:hover:bg-surface-container-high">
+          <span id="current-model-label" class="truncate max-w-[100px] md:max-w-none">Llama 3.3 70B</span>
+          <span class="material-symbols-outlined text-[18px]">expand_more</span>
+        </button>
+        <div id="model-menu" class="hidden absolute top-full left-0 mt-1 w-48 bg-surface dark-surface-highest rounded-xl shadow-lg border border-outline-variant dark-border py-xs z-50">
+          <button onclick="selectModel('llama-3.3-70b-versatile', 'Llama 3.3 70B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center gap-2">
+            <span class="material-symbols-outlined text-[16px]">text_snippet</span> Llama 3.3
+          </button>
+          <button onclick="selectModel('qwen/qwen3.6-27b', 'Qwen 3.6 27B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[16px]">visibility</span> Qwen 3.6 27B
+            </div>
+            <span class="text-[10px] bg-primary/10 text-primary dark:bg-blue-500/20 dark:text-blue-400 px-1.5 py-0.5 rounded ml-2 font-medium">Image Analysis</span>
+          </button>
+          <button onclick="selectModel('openai/gpt-oss-20b', 'GPT-OSS 20B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center gap-2">
+            <span class="material-symbols-outlined text-[16px]">bolt</span> GPT-OSS 20B
+          </button>
+          <button onclick="selectModel('llama-3.1-8b-instant', 'Llama 3.1 8B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center gap-2">
+            <span class="material-symbols-outlined text-[16px]">speed</span> Llama 3.1 8B
+          </button>
+        </div>
+      </div>
+
+      <!-- Real-Time Web Search Toggle Button -->
+      <button id="websearch-btn" onclick="toggleWebSearch()" class="flex items-center gap-1 text-xs font-medium text-on-surface-variant dark-text-muted hover:text-primary transition-colors px-2 py-1 rounded border border-outline-variant/40 hover:bg-surface-variant dark:hover:bg-surface-container-high ml-2" title="Toggle Real-Time Web Search">
+        <span id="websearch-icon" class="material-symbols-outlined text-[16px]">language</span>
+        <span class="hidden sm:inline">Search</span>
+        <span id="websearch-badge" class="hidden text-[10px] bg-blue-500 text-white font-bold px-1 rounded">ON</span>
+      </button>
+    </div>
+    <button id="theme-toggle" onclick="toggleTheme()" class="p-xs rounded-full dark-hover text-on-surface-variant dark-text-muted transition-colors" aria-label="Toggle theme">
+      <span class="material-symbols-outlined">contrast</span>
+    </button>
+  </header>
+
+
+  <!-- Chat canvas -->
+  <main id="chat-main" class="flex-1 overflow-y-auto hide-scrollbar w-full relative">
+
+    <div class="max-w-container-max mx-auto px-md pt-lg pb-3xl flex flex-col min-h-full">
+
+      <!-- Empty state -->
+      <div id="empty-state" class="flex-1 flex flex-col justify-center items-center text-center">
+        <div class="w-24 h-24 mb-lg bg-surface-container-highest dark-surface rounded-full flex items-center justify-center shadow-[0px_4px_20px_rgba(0,0,0,0.05)]">
+          <span class="material-symbols-outlined text-[48px] text-primary" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+        </div>
+        <h2 id="welcome-title" class="text-2xl font-semibold mb-sm dark-text">Welcome to Axon AI</h2>
+        <p class="text-on-surface-variant dark-text-muted max-w-sm mx-auto mb-2xl text-sm">How can I assist you today?</p>
+
+        <div class="grid grid-cols-1 gap-md w-full max-w-md mx-auto">
+          <button onclick="useSuggestion('Write a poem about a sunrise over the mountains')" class="suggestion-chip flex items-center gap-sm p-md rounded-xl border border-outline-variant dark-border hover:bg-surface-container-low dark-hover transition-all text-left">
+            <span class="material-symbols-outlined text-outline">edit_note</span>
+            <div>
+              <p class="text-sm font-medium dark-text">Write a poem</p>
+              <p class="text-xs text-on-surface-variant dark-text-muted">About a sunrise over the mountains</p>
+            </div>
+          </button>
+          <button onclick="useSuggestion('Explain quantum physics in simple terms for a beginner')" class="suggestion-chip flex items-center gap-sm p-md rounded-xl border border-outline-variant dark-border hover:bg-surface-container-low dark-hover transition-all text-left">
+            <span class="material-symbols-outlined text-outline">science</span>
+            <div>
+              <p class="text-sm font-medium dark-text">Explain quantum physics</p>
+              <p class="text-xs text-on-surface-variant dark-text-muted">In simple terms for a beginner</p>
+            </div>
+          </button>
+          <button onclick="useSuggestion('Summarize an article, I will paste the text below')" class="suggestion-chip flex items-center gap-sm p-md rounded-xl border border-outline-variant dark-border hover:bg-surface-container-low dark-hover transition-all text-left">
+            <span class="material-symbols-outlined text-outline">summarize</span>
+            <div>
+              <p class="text-sm font-medium dark-text">Summarize an article</p>
+              <p class="text-xs text-on-surface-variant dark-text-muted">Paste a link or text below</p>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Message thread -->
+      <div id="message-thread" class="flex flex-col gap-lg hidden w-full min-w-0"></div>
+
+    </div>
+  </main>
+
+  <!-- Input area -->
+  <div class="w-full bg-surface/80 dark-surface-lowest backdrop-blur-md p-md z-30">
+    <div class="max-w-container-max mx-auto relative">
+      
+      <button id="scroll-bottom-btn" onclick="scrollToBottom()" class="hidden absolute -top-12 right-2 z-40 bg-surface dark-surface border border-outline-variant dark-border rounded-full flex items-center justify-center shadow-lg hover:bg-surface-container-high dark-hover transition-colors w-[36px] h-[36px]" aria-label="Scroll to bottom">
+        <span class="material-symbols-outlined text-[18px] text-on-surface dark-text">arrow_downward</span>
+      </button>
+
+      <div id="input-wrapper" class="relative flex flex-col bg-surface-container-lowest dark-surface rounded-3xl border border-outline-variant dark-border shadow-sm focus-within:border-primary transition-all duration-300">
+      
+      <!-- Image Preview Container -->
+      <div id="image-preview-container" class="hidden px-lg pt-md pb-xs">
+        <div class="relative inline-block">
+          <img id="image-preview-img" src="" class="h-16 w-16 object-cover rounded-xl border border-outline-variant dark-border" alt="Preview">
+          <button onclick="removeImage()" class="absolute -top-2 -right-2 bg-surface dark-surface-highest text-on-surface dark-text rounded-full p-1 shadow border border-outline-variant dark-border hover:bg-surface-container-highest transition-colors" title="Remove image">
+            <span class="material-symbols-outlined text-[14px]">close</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-end p-1.5 md:p-sm w-full gap-0.5 md:gap-xs">
+        <input type="file" id="image-upload" accept="image/*" class="hidden" onchange="handleImageSelect(event)">
+        <div class="relative flex-shrink-0">
+          <button id="attach-btn" class="h-[36px] w-[36px] md:h-[40px] md:w-[40px] flex items-center justify-center text-on-surface-variant dark-text-muted hover:bg-surface-variant dark-hover rounded-full transition-colors" aria-label="Attach options" onclick="toggleAttachMenu(event)">
+            <span class="material-symbols-outlined text-[20px] md:text-[24px]">add</span>
+          </button>
+          <!-- Attachment Dropdown -->
+          <div id="attach-menu" class="hidden absolute bottom-full left-0 mb-2 w-48 bg-surface dark-surface-highest rounded-xl shadow-lg border border-outline-variant dark-border py-xs z-50">
+            <button onclick="document.getElementById('image-upload').click(); toggleAttachMenu();" class="w-full flex items-center gap-sm px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors">
+              <span class="material-symbols-outlined text-[18px] text-primary">image</span> Upload Image
+            </button>
+          </div>
+        </div>
+        
+        <div class="relative w-full flex items-center min-w-0">
+          <textarea id="user-input"
+                    class="w-full bg-transparent border-none focus:ring-0 resize-none text-[15px] md:text-sm dark-text placeholder:text-on-surface-variant/60 py-1.5 px-1.5 max-h-[120px] hide-scrollbar"
+                    placeholder="Message..." rows="1" style="min-height:36px;"
+                    oninput="autoExpand(this)"
+                    onkeydown="handleKeydown(event)"></textarea>
+          
+          <!-- Recording Wave UI (Hidden by default) -->
+          <div id="recording-wave" class="hidden absolute inset-0 bg-surface-container-lowest dark-surface rounded-xl flex items-center px-sm gap-1 pl-2">
+            <span class="text-xs text-primary font-medium mr-2 animate-pulse">Listening...</span>
+            <div class="wave-bar h-[10px]"></div>
+            <div class="wave-bar h-[10px]"></div>
+            <div class="wave-bar h-[10px]"></div>
+            <div class="wave-bar h-[10px]"></div>
+            <div class="wave-bar h-[10px]"></div>
+          </div>
+        </div>
+        
+        <!-- Prompt Enhancer Button -->
+        <button id="enhance-btn" onclick="enhanceCurrentPrompt()" class="p-1 text-on-surface-variant dark-text-muted hover:bg-surface-variant dark-hover hover:text-primary flex-shrink-0 flex items-center justify-center h-[36px] w-[36px] md:h-[40px] md:w-[40px] rounded-full transition-colors" aria-label="Enhance prompt with AI" title="Enhance prompt with AI">
+          <span class="material-symbols-outlined text-[18px] md:text-[20px]" id="enhance-icon">auto_awesome</span>
+        </button>
+
+        <!-- Microphone Button -->
+        <button id="mic-btn" onclick="toggleRecording()" class="p-1 text-on-surface-variant dark-text-muted hover:bg-surface-variant dark-hover flex-shrink-0 flex items-center justify-center h-[36px] w-[36px] md:h-[40px] md:w-[40px] rounded-full transition-colors" aria-label="Voice input" title="Voice input">
+          <span class="material-symbols-outlined text-[18px] md:text-[20px]" id="mic-icon">mic</span>
+        </button>
+
+        <button id="send-btn" onclick="sendMessage()" class="p-1 text-on-primary bg-primary rounded-full hover:bg-primary/90 flex-shrink-0 flex items-center justify-center h-[36px] w-[36px] md:h-[40px] md:w-[40px] shadow-sm transition-colors" aria-label="Send message" title="Send message">
+          <span class="material-symbols-outlined text-[18px] md:text-[20px]" style="font-variation-settings: 'FILL' 1;">arrow_upward</span>
+        </button>
+      </div>
+      </div>
+      <p class="text-center text-[11px] text-on-surface-variant/70 dark-text-muted mt-xs">Axon AI • Created by <span class="font-semibold text-primary dark:text-blue-400">Muhammad Haseeb Ahmed</span></p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="{{ url_for('static', filename='memory.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='DB.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='tts.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='enhancer.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='websearch.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v=3"></script>
+
+
+
+</body>
+</html>
