@@ -331,27 +331,27 @@
       <!-- Model Switcher -->
       <div class="relative flex-shrink-0 flex items-center ml-2 border-l border-outline-variant/50 pl-2">
         <button onclick="toggleModelMenu(event)" id="model-selector-btn" class="flex items-center gap-1 text-xs md:text-sm font-medium text-on-surface-variant dark-text-muted hover:text-primary transition-colors px-1 py-1 rounded hover:bg-surface-variant dark:hover:bg-surface-container-high">
-          <span id="current-model-label" class="truncate max-w-[100px] md:max-w-none">Llama 3.3 70B</span>
+          <span id="current-model-label" class="truncate max-w-[100px] md:max-w-none">Qwen 3.6 27B</span>
           <span class="material-symbols-outlined text-[18px]">expand_more</span>
         </button>
         <div id="model-menu" class="hidden absolute top-full left-0 mt-1 w-48 bg-surface dark-surface-highest rounded-xl shadow-lg border border-outline-variant dark-border py-xs z-50">
-          <button onclick="selectModel('llama-3.3-70b-versatile', 'Llama 3.3 70B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center gap-2">
-            <span class="material-symbols-outlined text-[16px]">text_snippet</span> Llama 3.3
-          </button>
           <button onclick="selectModel('qwen/qwen3.6-27b', 'Qwen 3.6 27B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center justify-between">
             <div class="flex items-center gap-2">
               <span class="material-symbols-outlined text-[16px]">visibility</span> Qwen 3.6 27B
             </div>
-            <span class="text-[10px] bg-primary/10 text-primary dark:bg-blue-500/20 dark:text-blue-400 px-1.5 py-0.5 rounded ml-2 font-medium">Image Analysis</span>
+            <span class="text-[10px] bg-primary/10 text-primary dark:bg-blue-500/20 dark:text-blue-400 px-1.5 py-0.5 rounded ml-2 font-medium">Vision & Text</span>
           </button>
-          <button onclick="selectModel('openai/gpt-oss-20b', 'GPT-OSS 20B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center gap-2">
-            <span class="material-symbols-outlined text-[16px]">bolt</span> GPT-OSS 20B
+          <button onclick="selectModel('openai/gpt-oss-120b', 'GPT-OSS 120B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center gap-2">
+            <span class="material-symbols-outlined text-[16px]">psychology</span> GPT-OSS 120B
           </button>
-          <button onclick="selectModel('llama-3.1-8b-instant', 'Llama 3.1 8B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center justify-between">
+          <button onclick="selectModel('openai/gpt-oss-20b', 'GPT-OSS 20B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <span class="material-symbols-outlined text-[16px]">speed</span> Llama 3.1 8B
+              <span class="material-symbols-outlined text-[16px]">speed</span> GPT-OSS 20B
             </div>
             <span class="text-[10px] bg-primary/10 text-primary dark:bg-blue-500/20 dark:text-blue-400 px-1.5 py-0.5 rounded ml-2 font-medium">Fast Speed</span>
+          </button>
+          <button onclick="selectModel('groq/compound', 'Groq Compound')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center gap-2">
+            <span class="material-symbols-outlined text-[16px]">bolt</span> Groq Compound
           </button>
         </div>
       </div>

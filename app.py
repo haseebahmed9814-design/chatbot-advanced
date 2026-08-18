@@ -188,18 +188,13 @@ def chat():
         # If Groq API rejects Qwen for image input (400 image_url unsupported error),
         # gracefully recover using Groq's vision model so user gets image analysis without network error!
         if image_data and ("image_url" in error_str or "not supported" in error_str or "400" in error_str or "badrequest" in error_str):
-            print("Model rejected image_url on Groq API, trying Groq Vision 11B model...", e)
+            print("Model rejected image_url on Groq API, trying Qwen Vision model...", e)
             try:
-                stream = stream_chatbot_response(history, model="llama-3.2-11b-vision-preview", web_search=web_search)
+                stream = stream_chatbot_response(history, model="qwen/qwen3.6-27b", web_search=web_search)
                 return Response(stream, mimetype='text/plain')
             except Exception as vision_err1:
-                print("Vision 11B failed, trying Vision 90B fallback...", vision_err1)
-                try:
-                    stream = stream_chatbot_response(history, model="llama-3.2-90b-vision-preview", web_search=web_search)
-                    return Response(stream, mimetype='text/plain')
-                except Exception as vision_err2:
-                    session["messages"] = history[:-1]
-                    return jsonify({"error": f"Image Analysis Error: {str(vision_err2)}"}), 500
+                session["messages"] = history[:-1]
+                return jsonify({"error": f"Image Analysis Error: {str(vision_err1)}"}), 500
 
         session["messages"] = history[:-1]
         print("Chat API Error:", e)
@@ -285,6 +280,35 @@ def restore_session():
     return jsonify({"status": "restored", "count": len(messages)})
 
 
+def call_fast_helper_llm(messages, max_tokens=600, temperature=0.3):
+    """Helper for non-streaming endpoints like prompt enhancement and thought summary.
+    Tries groq/compound-mini first for sub-second responses, with fallback to qwen/qwen3.6-27b."""
+    try:
+        res = client.chat.completions.create(
+            model="groq/compound-mini",
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens
+        )
+        content = res.choices[0].message.content or ""
+        clean = re.sub(r'<think>[\s\S]*?<\/think>', '', content).strip()
+        if clean:
+            return clean
+    except Exception as err:
+        print("groq/compound-mini helper error:", err)
+
+    # Fallback to qwen/qwen3.6-27b
+    res = client.chat.completions.create(
+        model="qwen/qwen3.6-27b",
+        messages=messages,
+        temperature=temperature,
+        max_tokens=1500
+    )
+    content = res.choices[0].message.content or ""
+    clean = re.sub(r'<think>[\s\S]*?<\/think>', '', content).strip()
+    return clean
+
+
 @app.route("/summarize-thought", methods=["POST"])
 def summarize_thought():
     thought_text = request.json.get("thought", "").strip()
@@ -304,13 +328,8 @@ def summarize_thought():
         f"Thought process:\n{thought_text}"
     )
     try:
-        response = client.chat.completions.create(
-            model="llama-3.1-8b-instant",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.3,
-            max_tokens=150
-        )
-        return jsonify({"summary": response.choices[0].message.content.strip()})
+        summary = call_fast_helper_llm([{"role": "user", "content": prompt}], max_tokens=300, temperature=0.3)
+        return jsonify({"summary": summary})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -325,36 +344,17 @@ def enhance_prompt():
         return jsonify({"error": "Prompt is empty."}), 400
 
     system_instruction = (
-        "You are an expert AI Prompt Optimizer. Your ONLY task is to transform any user input into a clear, detailed, high-quality prompt that can be sent to an AI assistant.\n\n"
-        "STRICT SYSTEM LAWS:\n"
-        "1. NEVER answer the user's question, statement, or greeting.\n"
-        "2. NEVER act like a chatbot or reply to the user.\n"
-        "3. PRESERVE THE EXACT LANGUAGE OF THE INPUT (If input is in English, output in English. If input is in Urdu script, output in Urdu. If input is in Roman Urdu, output in Roman Urdu). NEVER translate English inputs into Urdu or vice-versa.\n"
-        "4. Output ONLY the raw optimized prompt text. Do NOT wrap in quotes, commentary, explanations, or intro filler.\n\n"
-        "EXAMPLES OF PROMPT OPTIMIZATION:\n"
-        "Input: 'hi how are you'\n"
-        "Output: 'Hello! Please introduce yourself, explain your core capabilities, and let me know how you can assist me today.'\n\n"
-        "Input: 'hi'\n"
-        "Output: 'Hello! Please give a brief introduction of what you can do and how you can help me today.'\n\n"
-        "Input: 'mujhe bhook lagi hy'\n"
-        "Output: 'Mujhe bohot bhook lagi hai. Kripya 5 aasan aur jaldi banne wali khane ki recipes ya food ideas bataen.'\n\n"
-        "Input: 'python loops'\n"
-        "Output: 'Please explain Python loops (for and while) with clear code examples, syntax breakdown, and common use cases for beginners.'\n\n"
-        "Input: 'write a poem'\n"
-        "Output: 'Please write a creative, expressive poem with rich imagery, elegant rhyming, and a captivating tone.'"
+        "You are an expert AI Prompt Optimizer. Your task is to transform user input into a detailed, high-quality prompt for an AI assistant.\n"
+        "1. PRESERVE THE EXACT INPUT LANGUAGE (English, Urdu, or Roman Urdu). Never translate languages.\n"
+        "2. Output ONLY the raw optimized prompt text without any introductory text, quotes, or commentary."
     )
 
     try:
-        response = client.chat.completions.create(
-            model="llama-3.1-8b-instant",
-            messages=[
-                {"role": "system", "content": system_instruction},
-                {"role": "user", "content": f"Input: '{raw_prompt}'\nOutput:"}
-            ],
-            temperature=0.3,
-            max_tokens=150
-        )
-        enhanced_text = response.choices[0].message.content.strip()
+        enhanced_text = call_fast_helper_llm([
+            {"role": "system", "content": system_instruction},
+            {"role": "user", "content": f"Input: '{raw_prompt}'\nOutput:"}
+        ], max_tokens=600, temperature=0.3)
+
         # Clean quotes if model wraps in quotes
         if (enhanced_text.startswith("'") and enhanced_text.endswith("'")) or (enhanced_text.startswith('"') and enhanced_text.endswith('"')):
             enhanced_text = enhanced_text[1:-1].strip()
@@ -377,31 +377,18 @@ def generate_suggestions():
         last_assistant_msg = last_assistant_msg[:1000]
 
     system_prompt = (
-        "You are an AI assistant prompt generator. Your ONLY task is to generate 3 short follow-up prompts that THE USER can click to ask the chatbot next.\n\n"
-        "CRITICAL PERSPECTIVE LAW:\n"
-        "Every single suggestion MUST be written strictly from THE USER'S PERSPECTIVE (the person asking the chatbot questions).\n"
-        "NEVER write from the chatbot's perspective (DO NOT say 'How can I help you?' or 'Would you like more details?').\n\n"
-        "EXAMPLES OF USER PERSPECTIVE:\n"
-        "Good (User perspective): 'Can you give me a code example?', 'Explain step 2 in detail', 'What are the pros and cons?'\n"
-        "Bad (Assistant perspective - NEVER USE): 'How can I assist you next?', 'Do you need more help?'\n\n"
-        "STRICT LAWS:\n"
-        "1. Output ONLY a raw JSON array of 3 short strings (e.g. [\"Can you give an example?\", \"Explain step 2\", \"What are the pros and cons?\"]).\n"
-        "2. Keep each prompt short (max 4 to 7 words).\n"
-        "3. Match the exact language of the assistant response (English, Urdu, Roman Urdu, etc.).\n"
-        "4. Do NOT include markdown formatting, markdown code fences (```), commentary, or extra text. Return ONLY the raw JSON array."
+        "Generate 3 short follow-up prompts strictly from THE USER'S PERSPECTIVE (e.g. 'Can you show an example?', 'Explain step 2').\n"
+        "1. Output ONLY a raw JSON array of 3 short strings (max 4-7 words each).\n"
+        "2. Match the exact language of the assistant response (English, Urdu, Roman Urdu).\n"
+        "3. Do NOT include markdown formatting or commentary."
     )
 
     try:
-        response = client.chat.completions.create(
-            model="llama-3.1-8b-instant",
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": f"Assistant Response:\n{last_assistant_msg}"}
-            ],
-            temperature=0.6,
-            max_tokens=150
-        )
-        content = response.choices[0].message.content.strip()
+        content = call_fast_helper_llm([
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": f"Assistant Response:\n{last_assistant_msg}"}
+        ], max_tokens=400, temperature=0.6)
+
         # Clean JSON if model wrapped in code fences
         content = re.sub(r'^```json\s*', '', content, flags=re.IGNORECASE)
         content = re.sub(r'^```\s*', '', content)

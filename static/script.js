@@ -548,10 +548,21 @@ document.addEventListener("click", (e) => {
 // Sending messages to the Flask backend
 // ---------------------------------------------------------
 let currentImageBase64 = null;
-let currentModel = localStorage.getItem("axon-model-id") || 'llama-3.3-70b-versatile';
+let currentModel = localStorage.getItem("axon-model-id") || 'qwen/qwen3.6-27b';
+
+// Auto-sanitize legacy deprecated model IDs (e.g. llama-3.3-70b-versatile) from user's localStorage
+if (currentModel.includes('llama')) {
+  currentModel = 'qwen/qwen3.6-27b';
+  localStorage.setItem("axon-model-id", 'qwen/qwen3.6-27b');
+  localStorage.setItem("axon-model-name", 'Qwen 3.6 27B');
+}
 
 document.addEventListener("DOMContentLoaded", () => {
-  const savedModelName = localStorage.getItem("axon-model-name") || 'Llama 3.3 70B';
+  let savedModelName = localStorage.getItem("axon-model-name") || 'Qwen 3.6 27B';
+  if (savedModelName.includes('Llama')) {
+    savedModelName = 'Qwen 3.6 27B';
+    localStorage.setItem("axon-model-name", 'Qwen 3.6 27B');
+  }
   const label = document.getElementById("current-model-label");
   if (label) label.textContent = savedModelName;
 });

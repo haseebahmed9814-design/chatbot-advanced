@@ -18,9 +18,11 @@ Designed with modern glassmorphic aesthetics, adaptive dark/light themes, and mo
 ### 1. ⚡ High-Speed Token Streaming
 - **Groq LPU Acceleration**: Powered by Groq's high-speed inference engine for near-instantaneous streaming responses.
 - **Multi-Model Selector**:
-  - `Llama 3.3 70B Versatile`: Advanced reasoning, complex code generation, and deep knowledge queries.
-  - `Qwen 3.6 27B & Llama 3.2 Vision`: Multi-modal computer vision for detailed image analysis and document OCR.
-  - `Llama 3.1 8B Instant`: Dedicated sub-second micro-model for prompt optimization, thought summarization, and follow-up suggestion generation.
+  - `Qwen 3.6 27B`: Multi-modal computer vision and advanced text reasoning for detailed image analysis and deep knowledge queries.
+  - `GPT-OSS 120B`: High-intelligence reasoning and complex problem solving.
+  - `GPT-OSS 20B`: High-speed token generation and low-latency responses.
+  - `Groq Compound`: Groq's high-performance compound inference engine.
+  - `Groq Compound Mini`: Dedicated sub-second micro-model helper for prompt optimization, thought summarization, and follow-up suggestion generation.
   - `Whisper Large v3 Turbo`: High-accuracy speech-to-text audio transcription.
 
 ### 2. 🌐 Real-Time Live Web Search
