@@ -50,7 +50,7 @@ function buildCombinedPrompt() {
 You have a persistent memory system. You MUST use the following plain text tags to manage it. 
 CRITICAL RULE 1: NEVER verbally tell the user that you are saving, updating, or deleting memory. Do NOT say "I have saved this". Just output the tags silently and reply naturally.
 CRITICAL RULE 2: DO NOT attempt to use function calling or output JSON tool calls. Write these tags directly in your normal plain text response.
-CRITICAL RULE 3: NEVER spontaneously bring up facts from the user's memory (e.g. "By the way, I recall..."). ONLY use the memory facts if they are strictly required to answer the user's current question.
+CRITICAL RULE 3: NEVER spontaneously recite, list, or repeat saved memory facts in greetings or normal conversations (e.g. NEVER say "I remember your name is...", "I recall that you..."). ONLY reference memory if the user explicitly asks a direct question that requires it (e.g. "Who am I?" or "What do you remember about me?").
 CRITICAL RULE 4: NEVER include your internal thoughts, thinking process, reasoning, or <think> blocks inside <save_memory> or <auto_memory>. ONLY put the clean, concise user fact inside the memory tags (e.g. <auto_memory>User's name is Haseeb</auto_memory>).
 CRITICAL RULE 5: When the user updates or clarifies existing info (e.g. full name, location, age), output <save_memory>upgraded_fact</save_memory> to automatically update the memory.
 
@@ -60,16 +60,21 @@ CRITICAL RULE 5: When the user updates or clarifies existing info (e.g. full nam
 - To UPDATE an existing fact: first use <delete_memory> to remove the old fact, then use <save_memory> for the new fact. ONLY use <delete_memory> if the old fact actually exists in your memory.
 - To CLEAR ALL facts: <clear_memory></clear_memory>`;
   
+  const identityInstruction = `IDENTITY & CREATOR INSTRUCTION:
+If the user asks "who created you?", "who made you?", or asks you to introduce yourself:
+1. State the truth about your underlying AI model architecture/creator (e.g. OpenAI for GPT-OSS, Alibaba Cloud for Qwen, Groq for Compound systems, King Abdulaziz City for Science and Technology for ALLaM, etc.).
+2. Explain clearly and proudly that you are currently integrated into and operating as part of "Axon AI" — an advanced AI chatbot platform designed and engineered by Muhammad Haseeb Ahmad.`;
+
   const currentTime = new Date().toLocaleString();
   const timeContext = `CURRENT SYSTEM INFO: The user's current local date and time is: ${currentTime}. STRICT RULE: NEVER mention the time or date unless the user explicitly asks for it. Do NOT use it in greetings.`;
   
   if (memoryFacts.length === 0) {
-    return `${basePrompt}\n\n${timeContext}\n\n${instruction}`;
+    return `${basePrompt}\n\n${identityInstruction}\n\n${timeContext}\n\n${instruction}`;
   }
 
   const memoryBlock = memoryFacts.map(fact => `- ${fact}`).join("\n");
   
-  return `${basePrompt}\n\n${timeContext}\n\nUSER MEMORY (Remember these facts about the user):\n${memoryBlock}\n\n${instruction}`;
+  return `${basePrompt}\n\n${identityInstruction}\n\n${timeContext}\n\nUSER MEMORY (Remember these facts about the user):\n${memoryBlock}\n\n${instruction}`;
 }
 
 // Syncs the combined prompt to the backend Python server

@@ -192,6 +192,220 @@
     transform: translateY(-1px);
     box-shadow: 0 3px 10px rgba(59, 130, 246, 0.3);
   }
+
+  /* ── Model Badge ─────────────────────────────────────────────────────── */
+  .model-badge {
+    pointer-events: none;
+    user-select: none;
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 9px;
+    font-weight: 400;
+    padding: 2px 7px;
+    border-radius: 20px;
+    letter-spacing: 0.02em;
+    border: none;
+    /* Default: purple */
+    background-color: #ede7f6 !important;
+    color: #4f378a !important;
+    transition: none !important;
+  }
+  html.dark .model-badge {
+    background-color: #1e1533 !important;
+    color: #cfbcff !important;
+  }
+  /* Vision badge — vivid light purple to signal image capability */
+  .model-badge.badge-vision {
+    background-color: #e8d5ff !important;
+    color: #4527a0 !important;
+    border: none !important;
+  }
+  html.dark .model-badge.badge-vision {
+    background-color: #2a1060 !important;
+    color: #d4aaff !important;
+    border: none !important;
+  }
+  /* Speed badge — muted purple/lavender */
+  .model-badge.badge-speed {
+    background-color: #ede7f6 !important;
+    color: #6a3f9e !important;
+    border: none !important;
+  }
+  html.dark .model-badge.badge-speed {
+    background-color: #1a1030 !important;
+    color: #ce93d8 !important;
+    border: none !important;
+  }
+
+  /* ── Model Dropdown Panel ────────────────────────────────────────────── */
+  #model-menu {
+    width: 295px !important;
+    max-height: 420px;
+    overflow-y: auto;
+    padding: 6px !important;
+    background: #ffffff;
+    border: 1px solid rgba(79, 55, 138, 0.18) !important;
+    box-shadow: 0 8px 32px rgba(79, 55, 138, 0.14), 0 2px 8px rgba(0,0,0,0.08) !important;
+    border-radius: 14px !important;
+  }
+  html.dark #model-menu {
+    background: #1a1528;
+    border-color: rgba(207, 188, 255, 0.15) !important;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important;
+  }
+  #model-menu-header {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #7a7582;
+    padding: 4px 10px 6px;
+  }
+  html.dark #model-menu-header { color: #64748b; }
+  .model-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    transition: background 0.15s ease;
+    gap: 0;
+  }
+  .model-row:hover {
+    background: linear-gradient(90deg, rgba(79,55,138,0.09) 0%, rgba(103,80,164,0.05) 100%);
+  }
+  html.dark .model-row:hover {
+    background: linear-gradient(90deg, rgba(207,188,255,0.1) 0%, rgba(103,80,164,0.06) 100%);
+  }
+  .model-row-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    flex: 1;
+  }
+  .model-row-icon {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: rgba(79, 55, 138, 0.08);
+    flex-shrink: 0;
+  }
+  html.dark .model-row-icon { background: rgba(207, 188, 255, 0.1); }
+  .model-row-icon .material-symbols-outlined {
+    font-size: 16px;
+    color: #4f378a;
+  }
+  html.dark .model-row-icon .material-symbols-outlined { color: #cfbcff; }
+  .model-row-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: #1d1b20;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  html.dark .model-row-name { color: #e6e0e9; }
+
+  /* ── Markdown Tables ────────────────────────────────────────────────── */
+  .table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin: 1rem 0;
+    border-radius: 0.6rem;
+    border: 1px solid #ddd6f0;
+    background: #ffffff;
+    max-width: 100%;
+  }
+  .msg-content table {
+    width: auto;
+    min-width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    text-align: left;
+    margin: 0;
+    table-layout: auto;
+  }
+
+  /* ── Header ── */
+  .msg-content th {
+    background: #f0e8ff;
+    color: #2e1f5e;
+    font-weight: 600;
+    font-size: 0.82rem;
+    padding: 0.5rem 0.85rem;
+    border-bottom: 2px solid #c8b4e8;
+    border-right: 1px solid #d4c2f0;
+    white-space: nowrap;
+    vertical-align: middle;
+    /* Prevent header columns from being too narrow */
+    min-width: 160px;
+  }
+  .msg-content th:last-child { border-right: none; }
+
+  /* ── Data cells ── */
+  .msg-content td {
+    padding: 0.5rem 0.85rem;
+    /* Visible row separator — stronger so you can track rows when scrolling right */
+    border-bottom: 1px solid #c4b8e8;
+    border-right: 1px solid #ddd4f5;
+    color: #1d1b20;
+    line-height: 1.55;
+    /* Top-align so multi-line rows look clean */
+    vertical-align: top;
+    /* Allow text to wrap — no forced horizontal scroll */
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: break-word;
+    /* Minimum width — prevents columns from being too contracted to read */
+    min-width: 160px;
+    /* Max width so one column doesn't swallow the whole table */
+    max-width: 320px;
+  }
+  .msg-content td:last-child  { border-right: none; }
+  .msg-content tr:last-child td { border-bottom: none; }
+
+  /* ── Row alternating stripes ── */
+  .msg-content tbody tr:nth-child(odd)  td { background-color: #ffffff; }
+  .msg-content tbody tr:nth-child(even) td { background-color: #f8f4ff; }
+
+  /* ── Row hover ── */
+  .msg-content tbody tr:hover td { background-color: #ede8ff !important; }
+
+  /* ── Dark mode tables ─────────────────────────────────────────────────── */
+  html.dark .table-wrapper {
+    background: #1c1830;
+    border-color: rgba(207, 188, 255, 0.15);
+  }
+  html.dark .msg-content th {
+    background: rgba(103, 80, 164, 0.35);
+    color: #ddd0ff;
+    border-bottom-color: rgba(207, 188, 255, 0.3);
+    border-right-color: rgba(207, 188, 255, 0.15);
+  }
+  html.dark .msg-content td {
+    color: #e2ddf0;
+    /* More visible row separator in dark mode */
+    border-bottom-color: rgba(207, 188, 255, 0.18);
+    border-right-color: rgba(207, 188, 255, 0.1);
+  }
+  html.dark .msg-content tbody tr:nth-child(odd)  td { background-color: transparent; }
+  html.dark .msg-content tbody tr:nth-child(even) td { background-color: rgba(103, 80, 164, 0.1); }
+  html.dark .msg-content tbody tr:hover td { background-color: rgba(207, 188, 255, 0.1) !important; }
+
+
+
+
+
+
+
 </style>
   <!-- CSS for pulse animation -->
   <style>
@@ -330,28 +544,62 @@
       
       <!-- Model Switcher -->
       <div class="relative flex-shrink-0 flex items-center ml-2 border-l border-outline-variant/50 pl-2">
-        <button onclick="toggleModelMenu(event)" id="model-selector-btn" class="flex items-center gap-1 text-xs md:text-sm font-medium text-on-surface-variant dark-text-muted hover:text-primary transition-colors px-1 py-1 rounded hover:bg-surface-variant dark:hover:bg-surface-container-high">
-          <span id="current-model-label" class="truncate max-w-[100px] md:max-w-none">Qwen 3.6 27B</span>
-          <span class="material-symbols-outlined text-[18px]">expand_more</span>
+        <button onclick="toggleModelMenu(event)" id="model-selector-btn"
+          class="flex items-center gap-1 text-xs md:text-sm font-medium text-on-surface-variant dark-text-muted hover:text-primary transition-colors px-2 py-1 rounded-lg hover:bg-surface-variant dark:hover:bg-slate-700">
+          <span id="model-selector-icon" class="material-symbols-outlined text-[15px] text-primary" style="font-variation-settings:'FILL' 1">visibility</span>
+          <span id="current-model-label" class="truncate max-w-[80px] md:max-w-[140px]">Qwen 3.8 27B</span>
+          <span class="material-symbols-outlined text-[16px]">expand_more</span>
         </button>
-        <div id="model-menu" class="hidden absolute top-full left-0 mt-1 w-48 bg-surface dark-surface-highest rounded-xl shadow-lg border border-outline-variant dark-border py-xs z-50">
-          <button onclick="selectModel('qwen/qwen3.6-27b', 'Qwen 3.6 27B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="material-symbols-outlined text-[16px]">visibility</span> Qwen 3.6 27B
-            </div>
-            <span class="text-[10px] bg-primary/10 text-primary dark:bg-blue-500/20 dark:text-blue-400 px-1.5 py-0.5 rounded ml-2 font-medium">Vision & Text</span>
+
+        <div id="model-menu" class="hidden absolute top-full left-0 mt-2 z-50">
+          <div id="model-menu-header">Select Model</div>
+
+          <button onclick="selectModel('qwen/qwen3.8-27b', 'Qwen 3.8 27B')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">visibility</span></span>
+              <span class="model-row-name">Qwen 3.8 27B</span>
+            </span>
+            <span class="model-badge badge-vision">Vision &amp; Text</span>
           </button>
-          <button onclick="selectModel('openai/gpt-oss-120b', 'GPT-OSS 120B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center gap-2">
-            <span class="material-symbols-outlined text-[16px]">psychology</span> GPT-OSS 120B
+
+          <button onclick="selectModel('openai/gpt-oss-120b', 'GPT-OSS 120B')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">psychology</span></span>
+              <span class="model-row-name">GPT-OSS 120B</span>
+            </span>
+            <span class="model-badge badge-fast">High Intelligence</span>
           </button>
-          <button onclick="selectModel('openai/gpt-oss-20b', 'GPT-OSS 20B')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="material-symbols-outlined text-[16px]">speed</span> GPT-OSS 20B
-            </div>
-            <span class="text-[10px] bg-primary/10 text-primary dark:bg-blue-500/20 dark:text-blue-400 px-1.5 py-0.5 rounded ml-2 font-medium">Fast Speed</span>
+
+          <button onclick="selectModel('openai/gpt-oss-20b', 'GPT-OSS 20B')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">speed</span></span>
+              <span class="model-row-name">GPT-OSS 20B</span>
+            </span>
+            <span class="model-badge badge-fast">Ultra Fast</span>
           </button>
-          <button onclick="selectModel('groq/compound', 'Groq Compound')" class="w-full text-left px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors flex items-center gap-2">
-            <span class="material-symbols-outlined text-[16px]">bolt</span> Groq Compound
+
+          <button onclick="selectModel('groq/compound', 'Groq Compound')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">schema</span></span>
+              <span class="model-row-name">Groq Compound</span>
+            </span>
+            <span class="model-badge badge-fast">Multi-Agent</span>
+          </button>
+
+          <button onclick="selectModel('groq/compound-mini', 'Groq Compound Mini')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">bolt</span></span>
+              <span class="model-row-name">Groq Compound Mini</span>
+            </span>
+            <span class="model-badge badge-fast">Fast Agent</span>
+          </button>
+
+          <button onclick="selectModel('allam-2-7b', 'ALLaM 2 7B')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">translate</span></span>
+              <span class="model-row-name">ALLaM 2 7B</span>
+            </span>
+            <span class="model-badge badge-fast">Multilingual</span>
           </button>
         </div>
       </div>

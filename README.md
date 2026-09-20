@@ -1,73 +1,83 @@
 # ⚡ Axon AI Chatbot
 
 > **Next-Generation Multi-Modal Conversational AI Platform**  
-> *Developed by **Muhammad Haseeb Ahmed***
+> *Engineered & Designed by **Muhammad Haseeb Ahmad***
 
 ---
 
 ## 🌟 Overview
 
-**Axon AI** is an enterprise-grade, high-performance conversational AI web application engineered with **Flask**, **Groq LPU Acceleration**, and modern **Vanilla JavaScript**. It delivers lightning-fast token streaming, multi-modal vision analysis, real-time web search integration, voice transcription, prompt optimization, and client-side memory persistence.
+**Axon AI** is an enterprise-grade, high-performance conversational AI web application powered by **Flask**, **Groq LPU Hardware Acceleration**, and modern **Vanilla JavaScript**. It delivers near-instantaneous token streaming, multi-modal vision analysis, real-time live web search integration, voice transcription, AI prompt optimization, and client-side memory persistence.
 
-Designed with modern glassmorphic aesthetics, adaptive dark/light themes, and mobile-first responsiveness, Axon AI delivers a premium user experience comparable to ChatGPT and Claude.
+Designed with modern glassmorphic aesthetics, adaptive dark/light themes, and mobile-first responsiveness, Axon AI delivers a state-of-the-art user experience comparable to top commercial AI platforms.
 
 ---
 
 ## 🔥 Key Features
 
-### 1. ⚡ High-Speed Token Streaming
-- **Groq LPU Acceleration**: Powered by Groq's high-speed inference engine for near-instantaneous streaming responses.
-- **Multi-Model Selector**:
-  - `Qwen 3.6 27B`: Multi-modal computer vision and advanced text reasoning for detailed image analysis and deep knowledge queries.
-  - `GPT-OSS 120B`: High-intelligence reasoning and complex problem solving.
-  - `GPT-OSS 20B`: High-speed token generation and low-latency responses.
-  - `Groq Compound`: Groq's high-performance compound inference engine.
-  - `Groq Compound Mini`: Dedicated sub-second micro-model helper for prompt optimization, thought summarization, and follow-up suggestion generation.
-  - `Whisper Large v3 Turbo`: High-accuracy speech-to-text audio transcription.
+### 1. ⚡ High-Speed Multi-Model AI Engine
+Powered by **Groq LPU Acceleration** for lightning-fast token generation and real-time streaming:
+- 👁️ **Qwen 3.8 27B** (`qwen/qwen3.8-27b`): Multi-modal computer vision and advanced text reasoning for detailed image analysis and deep knowledge queries.
+- 🧠 **GPT-OSS 120B** (`openai/gpt-oss-120b`): High-intelligence reasoning and complex problem-solving open model.
+- ⚡ **GPT-OSS 20B** (`openai/gpt-oss-20b`): Ultra-fast token generation and low-latency responses.
+- ⚙️ **Groq Compound** (`groq/compound`): High-performance multi-agent compound AI system.
+- 🚀 **Groq Compound Mini** (`groq/compound-mini`): Sub-second micro-model helper for prompt optimization, thought summarization, and follow-up suggestion generation.
+- 🌍 **ALLaM 2 7B** (`allam-2-7b`): Multilingual and specialized language comprehension model.
+- 🎙️ **Whisper Large v3 Turbo**: High-accuracy speech-to-text audio transcription.
 
-### 2. 🌐 Real-Time Live Web Search
-- **DuckDuckGo Live Search Engine**: Integrated web search fetcher that retrieves up-to-the-minute news, live data, and current events.
-- **Context Injection**: Live search snippets are dynamically injected into the system context to provide accurate, real-time responses.
+---
 
-### 3. 🎤 Voice Input (Speech-To-Text)
+### 2. 🖼️ Fast HD Image Engine & Automatic Payload Sanitization
+- **Client-Side Compression**: Automatically resizes 4K/8K images down to 1400px with 0.90 HD quality (~180KB JPEG) for sub-0.1s network transfer and instant Groq vision analysis.
+- **Server-Side History Sanitization**: Retains full image payloads only for the active query while automatically stripping heavy base64 strings from past conversation history. This prevents `413 Request Entity Too Large` and `Failed to fetch` errors forever.
+
+---
+
+### 3. 🌐 Real-Time Live Web Search
+- **DuckDuckGo Live Search**: Integrated live web query engine that fetches up-to-the-minute news, live data, and current events.
+- **Context Injection**: Live search snippets are dynamically injected into the system prompt to give accurate, real-time answers with source attribution.
+
+---
+
+### 4. 🎤 Voice Input (Speech-To-Text)
 - **Interactive Audio Recording**: One-touch microphone input with visual animated sound waves and pulse ring effects.
 - **Whisper Integration**: Server-side WebM audio transcription via `whisper-large-v3-turbo`.
 
-### 4. ✨ AI Prompt Enhancer
-- **One-Click Optimization**: Automatically expands short user inputs into rich, detailed, high-yield prompts.
-- **Language Preservation**: Retains the user's exact input language (English, Urdu, Roman Urdu, etc.).
+---
 
-### 5. 💡 AI Thought Process Summarizer
-- **Reasoning Extraction**: Automatically parses `<think>` tags emitted by reasoning models (like Qwen).
-- **Concise Summaries**: Summarizes lengthy AI internal reasoning chains into readable bullet points.
+### 5. 🧠 Client-Side Memory & Identity Customization
+- **Automatic Fact Extraction**: Scans conversation turns to detect and remember personal preferences, names, and facts (`memory.js`).
+- **IndexedDB Local Storage**: Client-side database (`DB.js`) preserving full chat history locally on your device.
+- **Creator Attribution**: Custom system instructions recognizing **Muhammad Haseeb Ahmad** as the creator and engineer of the Axon AI platform.
 
-### 6. 🎯 Interactive Follow-Up Suggestions
-- **Contextual Next Steps**: Generates 3 intelligent, user-perspective follow-up prompt chips after every response.
-- **Click-to-Continue**: Clicking any suggestion chip automatically populates and submits the follow-up prompt.
+---
 
-### 7. 💻 ChatGPT-Style Sticky Code Blocks
-- **Syntax Highlighting**: Powered by Highlight.js with theme-matching syntax colors for all major languages.
-- **Floating Copy Button**: Icon-only copy button floats stickily along the right edge of long code blocks while scrolling.
+### 6. ✨ AI Prompt Enhancer & Thought Summarizer
+- **One-Click Prompt Optimization**: Automatically expands short user inputs into rich, detailed, high-yield prompts while preserving the original language.
+- **Reasoning Extraction**: Automatically parses `<think>` tags emitted by reasoning models and displays them in a clean expandable UI accordion.
+- **Follow-Up Suggestions**: Generates 3 intelligent, contextual follow-up prompt chips after every response for 1-click continuation.
 
-### 8. 🧠 Client-Side Memory & Persistent Storage
-- **Automatic Fact Extraction**: Scans user inputs to detect and remember personal preferences, names, and facts (`memory.js`).
-- **IndexedDB Session Management**: Client-side storage (`DB.js`) preserving full chat history locally.
-- **Custom System Personas**: Editable assistant personality and system prompt configuration.
+---
+
+### 7. 💻 ChatGPT-Style Code Blocks & Dark Mode
+- **Syntax Highlighting**: Powered by Highlight.js with theme-matching syntax colors for all major programming languages.
+- **Floating Copy Button**: Icon-only copy button floats stickily along the code block header.
+- **Glassmorphism Theme**: Fully responsive dark and light mode UI with smooth transitions and sidebar drawer navigation.
 
 ---
 
 ## 🛠️ Tech Stack
 
 ### **Backend**
-- **Framework**: Python 3.11+, Flask
+- **Framework**: Python 3.10+, Flask
 - **LLM Engine**: Groq SDK (OpenAI-compatible client)
 - **Production Server**: Gunicorn WSGI (`gthread` multithreaded worker execution)
 
 ### **Frontend**
-- **Structure & Styling**: HTML5, Tailwind CSS, Custom Glassmorphic CSS
+- **Structure & Styling**: HTML5, Tailwind CSS, Custom Glassmorphic Vanilla CSS
 - **Logic**: Vanilla JavaScript (ES6+)
-- **Markdown & Code**: Marked.js, Highlight.js
-- **Persistence**: IndexedDB, Web Storage API
+- **Markdown & Syntax**: Marked.js, Highlight.js
+- **Persistence**: IndexedDB API, Web Storage API
 
 ---
 
@@ -95,16 +105,16 @@ axon-ai-chatbot/
 
 ---
 
-## ⚙️ Installation & Setup
+## ⚙️ Local Installation & Setup
 
 ### **Prerequisites**
 - Python 3.10 or higher
 - A free **Groq API Key** from [console.groq.com/keys](https://console.groq.com/keys)
 
-### **1. Clone & Set Up Project**
+### **1. Clone Repository**
 ```bash
-git clone https://github.com/YOUR_USERNAME/axon-ai-chatbot.git
-cd axon-ai-chatbot
+git clone https://github.com/haseebahmed9814-design/chatbot-advanced.git
+cd chatbot-advanced
 ```
 
 ### **2. Create Virtual Environment**
@@ -141,23 +151,25 @@ Open [http://localhost:5000](http://localhost:5000) in your browser.
 
 ## 🚀 Production Deployment (Render)
 
-### **1-Click Render Deployment Blueprint**
-This repository includes a pre-configured `render.yaml` blueprint and `Procfile`.
+This repository is pre-configured for automated deployment on **Render.com**.
 
-1. Push your repository to **GitHub**.
-2. Log in to [Render.com](https://render.com) and click **New +** -> **Web Service**.
-3. Connect your GitHub repository.
-4. Set the Environment Variables in the Render Dashboard:
+1. Commit and push changes to the `master` branch on GitHub:
+   ```bash
+   git add .
+   git commit -m "Update Axon AI with latest active Groq models & payload optimizations"
+   git push origin master
+   ```
+2. Render will automatically detect the push and trigger a build via the included `render.yaml` blueprint.
+3. Ensure your **Environment Variables** are set in your Render Service Dashboard:
    - `GROQ_API_KEY`: `gsk_...`
    - `FLASK_SECRET_KEY`: `your_custom_secret_key`
-5. Click **Deploy Web Service**!
 
 ---
 
 ## 👨‍💻 Author & Credits
 
-Developed with ❤️ by **Muhammad Haseeb Ahmed**.
+Designed and engineered with ❤️ by **Muhammad Haseeb Ahmad**.
 
 - **Application Name**: Axon AI
-- **LLM Provider**: [Groq Cloud](https://groq.com)
+- **LLM Hardware Acceleration**: [Groq Cloud](https://groq.com)
 - **License**: MIT License

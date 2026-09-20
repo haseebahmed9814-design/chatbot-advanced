@@ -9,10 +9,7 @@ load_dotenv()
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-me")
 
-# ---------------------------------------------------------
-# Groq client setup (free, OpenAI-compatible API)
-# Get your free key at: https://console.groq.com/keys
-# ---------------------------------------------------------
+
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 
 client = OpenAI(
@@ -20,8 +17,11 @@ client = OpenAI(
     api_key=GROQ_API_KEY
 )
 
-MODEL_NAME = "qwen/qwen3.6-27b"
-SYSTEM_PROMPT = {"role": "system", "content": "You are a helpful, friendly assistant."}
+MODEL_NAME = "qwen/qwen3.8-27b"
+SYSTEM_PROMPT = {
+    "role": "system",
+    "content": "You are a helpful, friendly assistant operating within Axon AI, an advanced AI chatbot platform designed and engineered by Muhammad Haseeb Ahmad."
+}
 
 
 import urllib.parse
@@ -58,38 +58,55 @@ def search_web_ddg(query, max_results=4):
 
 
 def sanitize_messages_for_model(messages, model):
-    """Sanitize past history messages for text-only models so they don't break on image payloads.
-    Qwen, Vision, and Scout models retain full image payloads."""
-    is_vision = any(kw in model.lower() for kw in ["vision", "scout", "qwen"])
+    """Sanitize past history messages for models:
+    1. For text-only models, convert image lists to text '[User attached an image]'.
+    2. For vision models (Qwen 3.8 27B), retain image_url payload ONLY for the latest user message,
+       and replace older past base64 images with '[Previously attached image]' to avoid 413 Payload Too Large."""
+    is_vision = "qwen" in model.lower() or "vision" in model.lower()
     sanitized = []
-    for msg in messages:
+    total_msgs = len(messages)
+    
+    for i, msg in enumerate(messages):
+        is_latest_user_msg = (i == total_msgs - 1)
         role = msg.get("role")
         content = msg.get("content")
         
-        if not is_vision and isinstance(content, list):
-            text_parts = []
-            for part in content:
-                if part.get("type") == "text":
-                    text_parts.append(part.get("text", ""))
-                elif part.get("type") == "image_url":
-                    text_parts.append("[User attached an image]")
-            sanitized.append({"role": role, "content": " ".join(text_parts).strip()})
+        if isinstance(content, list):
+            if is_vision and is_latest_user_msg:
+                # Latest message with Vision model -> keep full image payload
+                sanitized.append({"role": role, "content": content})
+            else:
+                # Past message or text model -> extract text and replace image with label
+                text_parts = []
+                for part in content:
+                    if part.get("type") == "text":
+                        text_parts.append(part.get("text", ""))
+                    elif part.get("type") == "image_url":
+                        text_parts.append("[User attached an image]")
+                sanitized.append({"role": role, "content": " ".join(text_parts).strip()})
         elif isinstance(content, dict):
             sanitized.append(dict(msg))
         else:
-            sanitized.append(dict(msg))
+            sanitized.append({"role": role, "content": content})
+            
     return sanitized
 
 
 def stream_chatbot_response(messages, model=None, web_search=False):
-    """Send full message history to the model and return a stream generator."""
+    """Send message history to model and return a stream generator with error protection."""
     active_model = model if model else MODEL_NAME
     
-    api_messages = sanitize_messages_for_model(messages, active_model)
+    # For models with smaller context limits (e.g. groq/compound), cap history to recent messages
+    if "compound" in active_model.lower() and len(messages) > 7:
+        messages_to_send = [messages[0]] + messages[-6:]
+    else:
+        messages_to_send = list(messages)
+
+    api_messages = sanitize_messages_for_model(messages_to_send, active_model)
     current_time_str = datetime.now().strftime("%A, %B %d, %Y %I:%M %p")
     time_context = f"\n\nSystem info: The current local date and time is {current_time_str}."
     
-    # Perform web search if enabled
+    # Append web search results if web search is enabled
     if web_search:
         last_user_msg = ""
         for m in reversed(api_messages):
@@ -106,37 +123,52 @@ def stream_chatbot_response(messages, model=None, web_search=False):
         if last_user_msg:
             web_results = search_web_ddg(last_user_msg)
             if web_results:
-                time_context += f"\n\nREAL-TIME WEB SEARCH RESULTS:\n{web_results}\n\nSTRICT INSTRUCTION: Use the above live web search results to answer the user accurately with up-to-date real-time information."
-
-    if api_messages and api_messages[0].get("role") == "system":
-        sys_msg = dict(api_messages[0])
-        sys_msg["content"] += time_context
-        api_messages[0] = sys_msg
-    else:
-        api_messages.insert(0, {
-            "role": "system",
-            "content": f"You are a helpful, friendly assistant.{time_context}"
-        })
+                search_context = f"\n\nREAL-TIME WEB SEARCH RESULTS:\n{web_results}\n\nSTRICT INSTRUCTION: Use the above live web search results to answer the user accurately with up-to-date real-time information."
+                if api_messages and api_messages[0].get("role") == "system":
+                    sys_msg = dict(api_messages[0])
+                    sys_msg["content"] += search_context
+                    api_messages[0] = sys_msg
+                else:
+                    api_messages.insert(0, {
+                        "role": "system",
+                        "content": f"You are a helpful, friendly assistant.{search_context}"
+                    })
 
     extra_args = {}
     if "qwen" in active_model.lower():
-        extra_args["max_tokens"] = 4096
+        # Groq free tier enforces 1000 Output Tokens Per Minute (OTPM) on qwen3.8-27b.
+        extra_args["max_tokens"] = 800
         extra_args["temperature"] = 0.6
     else:
         extra_args["temperature"] = 0.7
 
-    response = client.chat.completions.create(
-        model=active_model,
-        messages=api_messages,
-        stream=True,
-        **extra_args
-    )
+    try:
+        response = client.chat.completions.create(
+            model=active_model,
+            messages=api_messages,
+            stream=True,
+            **extra_args
+        )
+    except Exception as api_err:
+        err_str = str(api_err)
+        print("Chat Completions API error:", err_str)
+        raise api_err
     
     def generator():
-        for chunk in response:
-            delta = chunk.choices[0].delta.content
-            if delta:
-                yield delta
+        try:
+            for chunk in response:
+                delta = chunk.choices[0].delta.content
+                if delta:
+                    yield delta
+        except Exception as stream_err:
+            err_str = str(stream_err)
+            print("Streaming chunk error:", err_str)
+            if "429" in err_str or "rate_limit" in err_str or "limit" in err_str:
+                yield "\n\n⚠️ Groq Rate Limit Exceeded (429): Token limit reached. Please wait a few seconds or switch to GPT-OSS 120B / 20B."
+            elif "413" in err_str or "too_large" in err_str:
+                yield "\n\n⚠️ Context Limit Exceeded (413): The query or web search context was too large for this model. Try asking a shorter question or starting a new chat."
+            else:
+                yield f"\n\n⚠️ Streaming Error: {err_str}"
                 
     return generator()
 
@@ -165,6 +197,8 @@ def chat():
     active_model_for_chat = requested_model
 
     if image_data:
+        # qwen/qwen3.8-27b is the vision model on Groq API
+        active_model_for_chat = "qwen/qwen3.8-27b"
         content = [
             {"type": "text", "text": user_message or "What is in this image? Please describe it in detail."},
             {
@@ -185,19 +219,12 @@ def chat():
         return Response(stream, mimetype='text/plain')
     except Exception as e:
         error_str = str(e).lower()
-        # If Groq API rejects Qwen for image input (400 image_url unsupported error),
-        # gracefully recover using Groq's vision model so user gets image analysis without network error!
-        if image_data and ("image_url" in error_str or "not supported" in error_str or "400" in error_str or "badrequest" in error_str):
-            print("Model rejected image_url on Groq API, trying Qwen Vision model...", e)
-            try:
-                stream = stream_chatbot_response(history, model="qwen/qwen3.6-27b", web_search=web_search)
-                return Response(stream, mimetype='text/plain')
-            except Exception as vision_err1:
-                session["messages"] = history[:-1]
-                return jsonify({"error": f"Image Analysis Error: {str(vision_err1)}"}), 500
-
         session["messages"] = history[:-1]
         print("Chat API Error:", e)
+        if "429" in error_str or "rate_limit" in error_str or "limit" in error_str:
+            return jsonify({"error": "Groq Rate Limit Exceeded (429): Token limit reached. Please wait a few seconds or switch to GPT-OSS 120B / 20B."}), 429
+        elif "413" in error_str or "too_large" in error_str:
+            return jsonify({"error": "Request Entity Too Large (413): The query or web search context was too large for this model."}), 413
         return jsonify({"error": f"API error: {str(e)}"}), 500
 
 
@@ -282,7 +309,7 @@ def restore_session():
 
 def call_fast_helper_llm(messages, max_tokens=600, temperature=0.3):
     """Helper for non-streaming endpoints like prompt enhancement and thought summary.
-    Tries groq/compound-mini first for sub-second responses, with fallback to qwen/qwen3.6-27b."""
+    Tries groq/compound-mini first for sub-second responses, with fallback to qwen/qwen3.8-27b."""
     try:
         res = client.chat.completions.create(
             model="groq/compound-mini",
@@ -297,12 +324,12 @@ def call_fast_helper_llm(messages, max_tokens=600, temperature=0.3):
     except Exception as err:
         print("groq/compound-mini helper error:", err)
 
-    # Fallback to qwen/qwen3.6-27b
+    # Fallback to qwen/qwen3.8-27b with max_tokens capped for rate limits
     res = client.chat.completions.create(
-        model="qwen/qwen3.6-27b",
+        model="qwen/qwen3.8-27b",
         messages=messages,
         temperature=temperature,
-        max_tokens=1500
+        max_tokens=500
     )
     content = res.choices[0].message.content or ""
     clean = re.sub(r'<think>[\s\S]*?<\/think>', '', content).strip()

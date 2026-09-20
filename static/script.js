@@ -298,6 +298,7 @@ function updateBotBubble(wrapper, text, isHistory = false) {
   bubble.innerHTML = memoryBadgesHtml + thinkingHtml + mainHtml;
   
   wrapCodeBlocks(bubble);
+  wrapTables(bubble);
   document.getElementById("chat-main").scrollTop = document.getElementById("chat-main").scrollHeight;
 }
 
@@ -460,6 +461,19 @@ function wrapCodeBlocks(container) {
   });
 }
 
+// Wrap Markdown tables in a responsive container with clean borders & striping
+function wrapTables(container) {
+  container.querySelectorAll("table").forEach(table => {
+    if (table.parentNode && table.parentNode.classList.contains("table-wrapper")) {
+      return;
+    }
+    const wrapper = document.createElement("div");
+    wrapper.className = "table-wrapper";
+    table.parentNode.insertBefore(wrapper, table);
+    wrapper.appendChild(table);
+  });
+}
+
 function addTypingIndicator() {
   const thread = document.getElementById("message-thread");
   const wrapper = document.createElement("div");
@@ -510,11 +524,28 @@ function toggleModelMenu(e) {
   if (menu) menu.classList.toggle("hidden");
 }
 
+// Map each model ID to its Material Symbol icon name
+const MODEL_ICONS = {
+  "qwen/qwen3.8-27b":    "visibility",
+  "openai/gpt-oss-120b": "psychology",
+  "openai/gpt-oss-20b":  "speed",
+  "groq/compound":       "schema",
+  "groq/compound-mini":  "bolt",
+  "allam-2-7b":          "translate",
+};
+
 function selectModel(modelId, modelName) {
   currentModel = modelId;
   document.getElementById("current-model-label").textContent = modelName;
   localStorage.setItem("axon-model-id", modelId);
   localStorage.setItem("axon-model-name", modelName);
+
+  // Sync the trigger-button icon to the selected model
+  const iconEl = document.getElementById("model-selector-icon");
+  if (iconEl) {
+    iconEl.textContent = MODEL_ICONS[modelId] || "smart_toy";
+  }
+
   const menu = document.getElementById("model-menu");
   if (menu) menu.classList.add("hidden");
 }
@@ -548,23 +579,38 @@ document.addEventListener("click", (e) => {
 // Sending messages to the Flask backend
 // ---------------------------------------------------------
 let currentImageBase64 = null;
-let currentModel = localStorage.getItem("axon-model-id") || 'qwen/qwen3.6-27b';
+let currentModel = localStorage.getItem("axon-model-id") || 'qwen/qwen3.8-27b';
 
-// Auto-sanitize legacy deprecated model IDs (e.g. llama-3.3-70b-versatile) from user's localStorage
-if (currentModel.includes('llama')) {
-  currentModel = 'qwen/qwen3.6-27b';
-  localStorage.setItem("axon-model-id", 'qwen/qwen3.6-27b');
-  localStorage.setItem("axon-model-name", 'Qwen 3.6 27B');
+// Auto-sanitize decommissioned model IDs from user's localStorage
+const VALID_MODELS = [
+  'qwen/qwen3.8-27b',
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'groq/compound',
+  'groq/compound-mini',
+  'allam-2-7b'
+];
+
+if (!VALID_MODELS.includes(currentModel)) {
+  currentModel = 'qwen/qwen3.8-27b';
+  localStorage.setItem("axon-model-id", 'qwen/qwen3.8-27b');
+  localStorage.setItem("axon-model-name", 'Qwen 3.8 27B');
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  let savedModelName = localStorage.getItem("axon-model-name") || 'Qwen 3.6 27B';
-  if (savedModelName.includes('Llama')) {
-    savedModelName = 'Qwen 3.6 27B';
-    localStorage.setItem("axon-model-name", 'Qwen 3.6 27B');
+  let savedModelName = localStorage.getItem("axon-model-name") || 'Qwen 3.8 27B';
+  if (!VALID_MODELS.includes(localStorage.getItem("axon-model-id"))) {
+    savedModelName = 'Qwen 3.8 27B';
+    localStorage.setItem("axon-model-name", 'Qwen 3.8 27B');
   }
   const label = document.getElementById("current-model-label");
   if (label) label.textContent = savedModelName;
+
+  // Restore trigger-button icon for the saved model
+  const iconEl = document.getElementById("model-selector-icon");
+  if (iconEl && MODEL_ICONS[currentModel]) {
+    iconEl.textContent = MODEL_ICONS[currentModel];
+  }
 });
 
 /**
@@ -752,7 +798,13 @@ function renderFollowUpSuggestions(wrapper, suggestions) {
     column.appendChild(container);
   }
   const chatMain = document.getElementById("chat-main");
-  if (chatMain) chatMain.scrollTop = chatMain.scrollHeight;
+  if (chatMain) {
+    // Only auto-scroll if the user is already at or near the bottom (< 120px)
+    const isAtBottom = (chatMain.scrollHeight - chatMain.scrollTop - chatMain.clientHeight) < 120;
+    if (isAtBottom) {
+      chatMain.scrollTop = chatMain.scrollHeight;
+    }
+  }
 }
 
 async function fetchAndDisplaySuggestions(wrapper, botMessageText) {
@@ -827,41 +879,11 @@ async function sendMessage() {
       updateBotBubble(wrapper, fullReply);
     }
 
-    let thinkStart = fullReply.indexOf('<think>');
-    let thinkEnd = fullReply.indexOf('</think>', thinkStart);
-
-    // FIX FOR STUCK QWEN THOUGHTS: If model started <think> but didn't output </think>, auto-close it!
+    const thinkStart = fullReply.indexOf('<think>');
+    const thinkEnd = fullReply.indexOf('</think>', thinkStart);
     if (thinkStart !== -1 && thinkEnd === -1) {
       fullReply += "\n</think>\n";
-      thinkEnd = fullReply.indexOf('</think>', thinkStart);
       updateBotBubble(wrapper, fullReply);
-    }
-
-    if (thinkStart !== -1 && thinkEnd !== -1) {
-      const thinkingText = fullReply.substring(thinkStart + 7, thinkEnd).trim();
-      if (thinkingText) {
-        const details = wrapper.querySelector('details');
-        if (details) {
-            const contentDiv = details.querySelector('.thought-content');
-            if (contentDiv) contentDiv.innerHTML = '<span class="animate-pulse">Summarizing thought process...</span>';
-        }
-        
-        try {
-          const sumRes = await fetch("/summarize-thought", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ thought: thinkingText })
-          });
-          const sumData = await sumRes.json();
-          if (sumData.summary) {
-            const newThinking = "\nThought process is summarized:\n\n" + sumData.summary + "\n";
-            fullReply = fullReply.substring(0, thinkStart + 7) + newThinking + fullReply.substring(thinkEnd);
-            updateBotBubble(wrapper, fullReply);
-          }
-        } catch (e) {
-          console.error("Failed to summarize thought", e);
-        }
-      }
     }
 
     const cleanReply = typeof stripMemoryTags === 'function' ? stripMemoryTags(fullReply) : fullReply;
@@ -948,41 +970,11 @@ async function regenerateLastResponse() {
       updateBotBubble(wrapper, fullReply);
     }
 
-    let thinkStart = fullReply.indexOf('<think>');
-    let thinkEnd = fullReply.indexOf('</think>', thinkStart);
-
-    // FIX FOR STUCK QWEN THOUGHTS: If model started <think> but didn't output </think>, auto-close it!
+    const thinkStart = fullReply.indexOf('<think>');
+    const thinkEnd = fullReply.indexOf('</think>', thinkStart);
     if (thinkStart !== -1 && thinkEnd === -1) {
       fullReply += "\n</think>\n";
-      thinkEnd = fullReply.indexOf('</think>', thinkStart);
       updateBotBubble(wrapper, fullReply);
-    }
-
-    if (thinkStart !== -1 && thinkEnd !== -1) {
-      const thinkingText = fullReply.substring(thinkStart + 7, thinkEnd).trim();
-      if (thinkingText) {
-        const details = wrapper.querySelector('details');
-        if (details) {
-            const contentDiv = details.querySelector('.thought-content');
-            if (contentDiv) contentDiv.innerHTML = '<span class="animate-pulse">Summarizing thought process...</span>';
-        }
-        
-        try {
-          const sumRes = await fetch("/summarize-thought", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ thought: thinkingText })
-          });
-          const sumData = await sumRes.json();
-          if (sumData.summary) {
-            const newThinking = "\nThought process is summarized:\n\n" + sumData.summary + "\n";
-            fullReply = fullReply.substring(0, thinkStart + 7) + newThinking + fullReply.substring(thinkEnd);
-            updateBotBubble(wrapper, fullReply);
-          }
-        } catch (e) {
-          console.error("Failed to summarize thought", e);
-        }
-      }
     }
 
     const cleanReply = typeof stripMemoryTags === 'function' ? stripMemoryTags(fullReply) : fullReply;
