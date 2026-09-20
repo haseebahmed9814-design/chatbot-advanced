@@ -199,23 +199,33 @@ def chat():
     if image_data:
         # qwen/qwen3.8-27b is the vision model on Groq API
         active_model_for_chat = "qwen/qwen3.8-27b"
-        content = [
+        
+        # API content with full image data for Groq Vision execution
+        api_content = [
             {"type": "text", "text": user_message or "What is in this image? Please describe it in detail."},
             {
                 "type": "image_url",
                 "image_url": {"url": image_data}
             }
         ]
+        # Session storage content (lightweight text ONLY, keeping Flask cookie < 1KB)
+        session_content = user_message or "[User attached an image]"
     else:
-        content = user_message or "Attached an image."
+        api_content = user_message or "Attached an image."
+        session_content = user_message or "Attached an image."
 
-    # Load this session's history (or start one if missing)
+    # Load session history
     history = session.get("messages", [SYSTEM_PROMPT])
-    history.append({"role": "user", "content": content})
+    
+    # Build history for Groq API request (includes heavy image for current request)
+    api_history = list(history) + [{"role": "user", "content": api_content}]
+    
+    # Update Flask session with lightweight text content (NO heavy base64 strings)
+    history.append({"role": "user", "content": session_content})
     session["messages"] = history
 
     try:
-        stream = stream_chatbot_response(history, model=active_model_for_chat, web_search=web_search)
+        stream = stream_chatbot_response(api_history, model=active_model_for_chat, web_search=web_search)
         return Response(stream, mimetype='text/plain')
     except Exception as e:
         error_str = str(e).lower()

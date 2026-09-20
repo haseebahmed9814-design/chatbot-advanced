@@ -619,7 +619,7 @@ document.addEventListener("DOMContentLoaded", () => {
  * Reduces payload to ~180KB for lightning-fast network transfer (<0.1s)
  * and ultra-fast Groq API vision analysis while maintaining 100% sharp text & details.
  */
-function compressImageIfNeeded(file, maxDimension = 1400, quality = 0.90) {
+function compressImageIfNeeded(file, maxDimension = 1000, quality = 0.82) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (event) => {
