@@ -95,12 +95,7 @@ def sanitize_messages_for_model(messages, model):
 def stream_chatbot_response(messages, model=None, web_search=False):
     """Send message history to model and return a stream generator with error protection."""
     active_model = model if model else MODEL_NAME
-    
-    # For models with smaller context limits (e.g. groq/compound), cap history to recent messages
-    if "compound" in active_model.lower() and len(messages) > 7:
-        messages_to_send = [messages[0]] + messages[-6:]
-    else:
-        messages_to_send = list(messages)
+    messages_to_send = list(messages)
 
     api_messages = sanitize_messages_for_model(messages_to_send, active_model)
     current_time_str = datetime.now().strftime("%A, %B %d, %Y %I:%M %p")
@@ -319,10 +314,10 @@ def restore_session():
 
 def call_fast_helper_llm(messages, max_tokens=600, temperature=0.3):
     """Helper for non-streaming endpoints like prompt enhancement and thought summary.
-    Tries groq/compound-mini first for sub-second responses, with fallback to qwen/qwen3.8-27b."""
+    Tries openai/gpt-oss-20b first for sub-second responses, with fallback to qwen/qwen3.8-27b."""
     try:
         res = client.chat.completions.create(
-            model="groq/compound-mini",
+            model="openai/gpt-oss-20b",
             messages=messages,
             temperature=temperature,
             max_tokens=max_tokens
@@ -332,7 +327,7 @@ def call_fast_helper_llm(messages, max_tokens=600, temperature=0.3):
         if clean:
             return clean
     except Exception as err:
-        print("groq/compound-mini helper error:", err)
+        print("openai/gpt-oss-20b helper error:", err)
 
     # Fallback to qwen/qwen3.8-27b with max_tokens capped for rate limits
     res = client.chat.completions.create(

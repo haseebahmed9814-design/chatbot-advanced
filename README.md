@@ -20,8 +20,6 @@ Powered by **Groq LPU Acceleration** for lightning-fast token generation and rea
 - 👁️ **Qwen 3.8 27B** (`qwen/qwen3.8-27b`): Multi-modal computer vision and advanced text reasoning for detailed image analysis and deep knowledge queries.
 - 🧠 **GPT-OSS 120B** (`openai/gpt-oss-120b`): High-intelligence reasoning and complex problem-solving open model.
 - ⚡ **GPT-OSS 20B** (`openai/gpt-oss-20b`): Ultra-fast token generation and low-latency responses.
-- ⚙️ **Groq Compound** (`groq/compound`): High-performance multi-agent compound AI system.
-- 🚀 **Groq Compound Mini** (`groq/compound-mini`): Sub-second micro-model helper for prompt optimization, thought summarization, and follow-up suggestion generation.
 - 🌍 **ALLaM 2 7B** (`allam-2-7b`): Multilingual and specialized language comprehension model.
 - 🎙️ **Whisper Large v3 Turbo**: High-accuracy speech-to-text audio transcription.
 
@@ -163,6 +161,41 @@ This repository is pre-configured for automated deployment on **Render.com**.
 3. Ensure your **Environment Variables** are set in your Render Service Dashboard:
    - `GROQ_API_KEY`: `gsk_...`
    - `FLASK_SECRET_KEY`: `your_custom_secret_key`
+
+---
+
+## 📈 Development Evolution & Architecture Journey
+
+Axon AI has undergone continuous active development, testing, and real-world optimization. Here is the engineering journey from initial prototype to production deployment:
+
+### 1. 🐣 Initial Foundation & Core Prototype
+- Built core Flask backend server and responsive HTML/CSS/JS single-page interface.
+- Integrated basic chat session management and streaming token delivery.
+
+### 2. ⚡ Groq LPU Acceleration & Multi-Model Architecture
+- Integrated **Groq API Acceleration** for near-instantaneous token streaming speeds.
+- Built a dynamic multi-model selection engine supporting diverse model architectures:
+  - **Qwen 3.8 27B** (Computer Vision & Deep Reasoning)
+  - **GPT-OSS 120B** & **GPT-OSS 20B** (High Intelligence & Low Latency)
+  - **ALLaM 2 7B** (Multilingual Arabic/English)
+  - **Whisper Large v3 Turbo** (Speech-To-Text Transcription)
+
+### 3. 🖼️ Multi-Modal Vision & Payload Optimization Engine
+- Engineered a high-speed client-side image compression engine (1400px HD, ~180KB JPEG) for sub-0.1s network transfers.
+- Created server-side history sanitization to automatically strip heavy base64 strings from past conversation turns, eliminating `413 Payload Too Large` errors forever.
+
+### 4. 🌐 Real-Time Live Web Search & Voice Input
+- Built a real-time web search engine using live DuckDuckGo web scraping and system prompt context injection.
+- Added interactive audio recording with animated soundwaves and server-side Whisper transcription.
+
+### 5. 🧠 Client-Side Memory & Modern ChatGPT-Style UI
+- Designed an automatic memory extraction system (`memory.js`) and IndexedDB local storage engine (`DB.js`).
+- Implemented expandable `<think>` reasoning accordions, AI prompt enhancement, and context-aware follow-up suggestion chips.
+- Added glassmorphic dark/light UI, Highlight.js code highlighting, and floating copy controls.
+
+### 6. 🛠️ Active Model Maintenance & Production Pruning
+- **Model Portfolio Refinement**: Continuously pruned decommissioned/sunset models (such as `groq/compound` and `groq/compound-mini`) to ensure 100% active API uptime.
+- **Client Auto-Sanitization**: Added automatic fallback in client-side storage so existing users seamlessly transition to active production models (`qwen/qwen3.8-27b` and `openai/gpt-oss-20b`).
 
 ---
 

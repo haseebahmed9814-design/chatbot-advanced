@@ -529,8 +529,6 @@ const MODEL_ICONS = {
   "qwen/qwen3.8-27b":    "visibility",
   "openai/gpt-oss-120b": "psychology",
   "openai/gpt-oss-20b":  "speed",
-  "groq/compound":       "schema",
-  "groq/compound-mini":  "bolt",
   "allam-2-7b":          "translate",
 };
 
@@ -586,8 +584,6 @@ const VALID_MODELS = [
   'qwen/qwen3.8-27b',
   'openai/gpt-oss-120b',
   'openai/gpt-oss-20b',
-  'groq/compound',
-  'groq/compound-mini',
   'allam-2-7b'
 ];
 

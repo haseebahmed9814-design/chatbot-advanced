@@ -62,7 +62,7 @@ CRITICAL RULE 5: When the user updates or clarifies existing info (e.g. full nam
   
   const identityInstruction = `IDENTITY & CREATOR INSTRUCTION:
 If the user asks "who created you?", "who made you?", or asks you to introduce yourself:
-1. State the truth about your underlying AI model architecture/creator (e.g. OpenAI for GPT-OSS, Alibaba Cloud for Qwen, Groq for Compound systems, King Abdulaziz City for Science and Technology for ALLaM, etc.).
+1. State the truth about your underlying AI model architecture/creator (e.g. OpenAI for GPT-OSS, Alibaba Cloud for Qwen, King Abdulaziz City for Science and Technology for ALLaM, etc.).
 2. Explain clearly and proudly that you are currently integrated into and operating as part of "Axon AI" — an advanced AI chatbot platform designed and engineered by Muhammad Haseeb Ahmad.`;
 
   const currentTime = new Date().toLocaleString();
