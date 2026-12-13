@@ -398,6 +398,9 @@ function addBubble(role, text, imageUrl = null, isHistory = false) {
       if (contentDiv) {
         renderFinishedImageCard(contentDiv, imageUrl);
       }
+      if (typeof attachActionBarDownloadBtn === "function") {
+        attachActionBarDownloadBtn(wrapper, Array.isArray(imageUrl) ? imageUrl : [imageUrl]);
+      }
       wrapper.dataset.fullText = text || "";
     } else {
       updateBotBubble(wrapper, text, isHistory);

@@ -474,6 +474,39 @@
     }
   }
 
+
+  .axon-image-clean {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .axon-top-dl-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 10;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 9px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: #ffffff;
+    background: rgba(20, 16, 32, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    transition: transform 0.15s ease, background 0.15s ease;
+    text-decoration: none;
+  }
+  .axon-top-dl-btn:hover {
+    background: rgba(79, 55, 138, 0.92);
+    transform: scale(1.04);
+  }
+
   /* ── Creative Media Cards (Music, Audio, Image, Video) ───────────────── */
   .axon-switch-pill {
     display: inline-flex;
@@ -1142,10 +1175,38 @@
 <script src="{{ url_for('static', filename='tts.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='enhancer.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='websearch.js') }}?v=1"></script>
-<script src="{{ url_for('static', filename='media.js') }}?v=7"></script>
-<script src="{{ url_for('static', filename='script.js') }}?v=14"></script>
+<script src="{{ url_for('static', filename='media.js') }}?v=8"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v=15"></script>
 
 
+
+
+<!-- Fullscreen Image Preview Lightbox (PNG) -->
+<div id="axon-image-lightbox"
+     onclick="closeImageLightbox()"
+     class="hidden fixed inset-0 z-[80] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="relative max-w-4xl max-h-[90dvh] flex flex-col items-center" onclick="event.stopPropagation()">
+    <div class="flex items-center justify-end gap-2 w-full mb-2.5">
+      <a id="axon-lightbox-download" href="#" download="axon-ai-image.png"
+         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-primary text-white hover:bg-primary/90 shadow-lg transition-colors">
+        <span class="material-symbols-outlined text-[16px]">download</span>
+        <span>Download PNG</span>
+      </a>
+      <a id="axon-lightbox-open-tab" href="#" target="_blank" rel="noopener"
+         class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-white/15 text-white hover:bg-white/25 transition-colors">
+        <span class="material-symbols-outlined text-[16px]">open_in_new</span>
+        <span>Open</span>
+      </a>
+      <button type="button" onclick="closeImageLightbox()"
+              class="w-8 h-8 rounded-full bg-white/15 text-white hover:bg-white/25 flex items-center justify-center transition-colors"
+              aria-label="Close preview">
+        <span class="material-symbols-outlined text-[18px]">close</span>
+      </button>
+    </div>
+    <img id="axon-lightbox-img" src="" alt="Preview PNG"
+         class="max-w-full max-h-[82dvh] object-contain rounded-2xl shadow-2xl" />
+  </div>
+</div>
 
 </body>
 </html>

@@ -19,6 +19,44 @@ function _scrollChatToMedia() {
   }
 }
 
+function openImageLightbox(url) {
+  const modal = document.getElementById("axon-image-lightbox");
+  const img = document.getElementById("axon-lightbox-img");
+  const dlBtn = document.getElementById("axon-lightbox-download");
+  const tabBtn = document.getElementById("axon-lightbox-open-tab");
+  if (!modal || !img) {
+    window.open(url, "_blank", "noopener");
+    return;
+  }
+  img.src = url;
+  if (dlBtn) {
+    dlBtn.href = url;
+    dlBtn.setAttribute("download", "axon-ai-image.png");
+  }
+  if (tabBtn) {
+    tabBtn.href = url;
+  }
+  modal.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+
+function closeImageLightbox() {
+  const modal = document.getElementById("axon-image-lightbox");
+  const img = document.getElementById("axon-lightbox-img");
+  if (modal) modal.classList.add("hidden");
+  if (img) img.src = "";
+  document.body.style.overflow = "";
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    const modal = document.getElementById("axon-image-lightbox");
+    if (modal && !modal.classList.contains("hidden")) {
+      closeImageLightbox();
+    }
+  }
+});
+
 function renderBatchLoadingCards(wrapper, count) {
   const contentDiv = wrapper.querySelector(".msg-content");
   if (!contentDiv) return [];
@@ -37,28 +75,32 @@ function renderBatchLoadingCards(wrapper, count) {
           </div>
           <div class="text-sm font-semibold axon-shimmer-text">Creating your image...</div>
         </div>
-        <div class="px-3.5 py-2 text-xs opacity-0 select-none">Save</div>
       </div>
     `;
   }
   html += `</div>`;
   contentDiv.innerHTML = html;
-  // Scroll once when the row appears (no repeated jumps per image)
   requestAnimationFrame(_scrollChatToMedia);
   return Array.from(contentDiv.querySelectorAll(".axon-media-slot"));
 }
 
 function renderFinishedImageIntoSlot(slotEl, url, isMulti = false) {
-  slotEl.classList.remove("is-loading");
+  // Borderless, clean rounded image with NO purple box or bottom bar
+  slotEl.classList.remove("is-loading", "axon-media-card");
+  slotEl.classList.add("axon-image-clean");
   const imgBoxH = isMulti ? "h-[195px]" : "h-[240px]";
   slotEl.innerHTML = `
-    <a href="${url}" target="_blank" rel="noopener" class="block">
-      <img src="${url}" alt="Generated image" class="w-full ${imgBoxH} object-cover rounded-t-2xl cursor-zoom-in block" />
-    </a>
-    <div class="flex items-center justify-end px-3.5 py-2 text-xs text-on-surface-variant dark-text-muted">
-      <a href="${url}" download class="inline-flex items-center gap-1 text-primary dark:text-purple-300 font-semibold hover:underline">
-        <span class="material-symbols-outlined text-[16px]">download</span>
-        <span>Save</span>
+    <div class="relative group w-full ${imgBoxH} rounded-2xl overflow-hidden shadow-md">
+      <img src="${url}" alt="Generated image"
+           onclick="openImageLightbox('${url}')"
+           class="w-full h-full object-cover cursor-zoom-in block transition-transform duration-200 group-hover:scale-[1.02]" />
+      <a href="${url}" download="axon-ai-image.png"
+         onclick="event.stopPropagation()"
+         title="Download PNG"
+         aria-label="Download PNG"
+         class="axon-top-dl-btn">
+        <span class="material-symbols-outlined text-[15px]">download</span>
+        <span>PNG</span>
       </a>
     </div>
   `;
@@ -71,13 +113,45 @@ function renderFinishedImageCard(contentDiv, urlOrUrls) {
 
   let html = `<div class="${wrapClass}">`;
   for (let i = 0; i < urls.length; i++) {
-    html += `<div class="axon-media-slot axon-media-card w-full"></div>`;
+    html += `<div class="axon-media-slot w-full"></div>`;
   }
   html += `</div>`;
   contentDiv.innerHTML = html;
 
   const slots = Array.from(contentDiv.querySelectorAll(".axon-media-slot"));
   slots.forEach((slot, idx) => renderFinishedImageIntoSlot(slot, urls[idx], isMulti));
+}
+
+function attachActionBarDownloadBtn(wrapper, urls) {
+  if (!wrapper || !urls || urls.length === 0) return;
+  const actionRow = wrapper.querySelector(".axon-action-row") || wrapper.querySelector(".flex.items-center.gap-1.mt-xs");
+  if (!actionRow || actionRow.querySelector(".axon-action-dl-btn")) return;
+
+  const dlBtn = document.createElement("button");
+  dlBtn.type = "button";
+  dlBtn.className = "axon-action-dl-btn flex items-center justify-center gap-0.5 px-1.5 py-1 rounded hover:bg-surface-variant dark:hover:bg-surface-container-high text-on-surface-variant dark-text-muted hover:text-primary transition-colors text-[11px] font-semibold";
+  dlBtn.title = urls.length > 1 ? `Download ${urls.length} PNG images` : "Download PNG";
+  dlBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">download</span><span>PNG</span>';
+  dlBtn.onclick = () => {
+    urls.forEach((u, idx) => {
+      setTimeout(() => {
+        const a = document.createElement("a");
+        a.href = u;
+        a.download = urls.length > 1 ? `axon-ai-image-${idx + 1}.png` : "axon-ai-image.png";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }, idx * 180);
+    });
+  };
+
+  // Insert right next to the Copy button
+  const regenBtn = actionRow.querySelector(".regenerate-btn");
+  if (regenBtn) {
+    actionRow.insertBefore(dlBtn, regenBtn);
+  } else {
+    actionRow.appendChild(dlBtn);
+  }
 }
 
 function renderSlotError(slotEl, msg) {
@@ -157,6 +231,8 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal) {
 
   const validUrls = generatedUrls.filter(Boolean);
   if (validUrls.length === 0) return;
+
+  attachActionBarDownloadBtn(wrapper, validUrls);
 
   const combinedPrompt = prompts.join(" | ");
   const summaryText =

@@ -72,6 +72,41 @@ def _download_binary(url, headers=None, timeout=120, prefix="media", default_ext
         raise RuntimeError(f"HTTP {e.code}: {body[:300] or e.reason}")
 
 
+
+def _download_image_as_png(url, headers=None, timeout=90, prefix="img"):
+    """Download image bytes and save cleanly as a real PNG file."""
+    _ensure_generated_dir()
+    req = urllib.request.Request(url, headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = resp.read()
+            ct = resp.headers.get("Content-Type", "")
+            if "application/json" in ct.lower():
+                try:
+                    err_json = json.loads(data.decode("utf-8", errors="ignore"))
+                    raise RuntimeError(err_json.get("error") or err_json.get("message") or str(err_json))
+                except json.JSONDecodeError:
+                    pass
+
+            filename = f"{prefix}_{uuid.uuid4().hex[:12]}.png"
+            filepath = os.path.join(GENERATED_DIR, filename)
+            try:
+                import io
+                from PIL import Image
+                with Image.open(io.BytesIO(data)) as im:
+                    if im.mode not in ("RGB", "RGBA"):
+                        im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
+                    im.save(filepath, format="PNG")
+            except Exception:
+                # Fallback: save raw bytes if PIL conversion fails
+                with open(filepath, "wb") as f:
+                    f.write(data)
+            return filename, f"/generated/{filename}"
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="ignore")
+        raise RuntimeError(f"HTTP {e.code}: {body[:300] or e.reason}")
+
+
 def generate_image(prompt, model="flux"):
     """Generate an image via Pollinations.ai using POLLINATIONS_API_KEY."""
     if not prompt:
@@ -92,7 +127,7 @@ def generate_image(prompt, model="flux"):
         seed = random.randint(1, 2147483647)
         url = f"https://gen.pollinations.ai/image/{encoded}?model={urllib.parse.quote(m)}&seed={seed}&nologo=true&enhance=true"
         try:
-            _, local_url = _download_binary(url, headers=headers, timeout=90, prefix="img", default_ext=".png")
+            _, local_url = _download_image_as_png(url, headers=headers, timeout=90, prefix="img")
             return {"url": local_url, "model": m, "provider": "Pollinations.ai"}
         except Exception as e:
             last_err = e
