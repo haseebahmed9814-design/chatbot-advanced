@@ -60,21 +60,27 @@ CRITICAL RULE 5: When the user updates or clarifies existing info (e.g. full nam
 - To UPDATE an existing fact: first use <delete_memory> to remove the old fact, then use <save_memory> for the new fact. ONLY use <delete_memory> if the old fact actually exists in your memory.
 - To CLEAR ALL facts: <clear_memory></clear_memory>`;
   
+  const accuracyInstruction = `ACCURACY & ANTI-HALLUCINATION RULE:
+Be strictly factual, accurate, and grounded. NEVER fabricate or guess facts, code, URLs, numbers, or visual details you cannot observe. If you are uncertain or an image is unclear, state clearly what you cannot verify.
+
+IMAGE & MEDIA CAPABILITIES:
+Axon AI has built-in image generation and image analysis in this chat. If asked whether you can create or analyze images, answer yes. CRITICAL: NEVER output fake JSON tool calls such as {"action": "dalle.text2im"} or {"action_input": ...}. Image creation is triggered automatically by the Axon AI system—never print tool JSON in your reply. Video and music generation are currently unavailable from the server side—if asked, state that politely without naming external providers.`;
+
   const identityInstruction = `IDENTITY & CREATOR INSTRUCTION:
 If the user asks "who created you?", "who made you?", or asks you to introduce yourself:
-1. State the truth about your underlying AI model architecture/creator (e.g. OpenAI for GPT-OSS, Alibaba Cloud for Qwen, King Abdulaziz City for Science and Technology for ALLaM, etc.).
+1. State the truth about your underlying AI model architecture/creator (e.g. Google for Gemini/Gemma, OpenAI for GPT-OSS, Alibaba Cloud for Qwen, King Abdulaziz City for Science and Technology for ALLaM, etc.).
 2. Explain clearly and proudly that you are currently integrated into and operating as part of "Axon AI" — an advanced AI chatbot platform designed and engineered by Muhammad Haseeb Ahmad.`;
 
   const currentTime = new Date().toLocaleString();
   const timeContext = `CURRENT SYSTEM INFO: The user's current local date and time is: ${currentTime}. STRICT RULE: NEVER mention the time or date unless the user explicitly asks for it. Do NOT use it in greetings.`;
   
   if (memoryFacts.length === 0) {
-    return `${basePrompt}\n\n${identityInstruction}\n\n${timeContext}\n\n${instruction}`;
+    return `${basePrompt}\n\n${accuracyInstruction}\n\n${identityInstruction}\n\n${timeContext}\n\n${instruction}`;
   }
 
   const memoryBlock = memoryFacts.map(fact => `- ${fact}`).join("\n");
   
-  return `${basePrompt}\n\n${identityInstruction}\n\n${timeContext}\n\nUSER MEMORY (Remember these facts about the user):\n${memoryBlock}\n\n${instruction}`;
+  return `${basePrompt}\n\n${accuracyInstruction}\n\n${identityInstruction}\n\n${timeContext}\n\nUSER MEMORY (Remember these facts about the user):\n${memoryBlock}\n\n${instruction}`;
 }
 
 // Syncs the combined prompt to the backend Python server

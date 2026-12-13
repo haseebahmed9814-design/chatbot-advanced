@@ -315,7 +315,7 @@ function addBubble(role, text, imageUrl = null, isHistory = false) {
     : '<span class="material-symbols-outlined text-[18px]">smart_toy</span>';
 
   const column = document.createElement("div");
-  column.className = "flex flex-col gap-2 min-w-0 " + (role === "user" ? "items-end max-w-[75%]" : "items-start max-w-[85%]");
+  column.className = "flex flex-col gap-2 min-w-0 " + (role === "user" ? "items-end max-w-[75%]" : "items-start max-w-[85%] w-full");
 
 
   if (role === "user") {
@@ -393,7 +393,15 @@ function addBubble(role, text, imageUrl = null, isHistory = false) {
   thread.appendChild(wrapper);
 
   if (role === "bot") {
-    updateBotBubble(wrapper, text, isHistory);
+    if (imageUrl && typeof renderFinishedImageCard === "function") {
+      const contentDiv = wrapper.querySelector(".msg-content");
+      if (contentDiv) {
+        renderFinishedImageCard(contentDiv, imageUrl);
+      }
+      wrapper.dataset.fullText = text || "";
+    } else {
+      updateBotBubble(wrapper, text, isHistory);
+    }
   }
 
   document.getElementById("chat-main").scrollTop = document.getElementById("chat-main").scrollHeight;
@@ -521,15 +529,63 @@ function toggleModelMenu(e) {
     e.preventDefault();
   }
   const menu = document.getElementById("model-menu");
-  if (menu) menu.classList.toggle("hidden");
+  const submenu = document.getElementById("gemini-submenu");
+  if (menu) {
+    const willOpen = menu.classList.contains("hidden");
+    menu.classList.toggle("hidden");
+    if (!willOpen && submenu) submenu.classList.add("hidden");
+  }
 }
+
+function openGeminiSubmenu() {
+  const submenu = document.getElementById("gemini-submenu");
+  if (submenu) submenu.classList.remove("hidden");
+}
+
+function closeGeminiSubmenu(e) {
+  if (e) {
+    e.stopPropagation();
+    e.preventDefault();
+  }
+  const submenu = document.getElementById("gemini-submenu");
+  if (submenu) submenu.classList.add("hidden");
+}
+
+function toggleGeminiSubmenu(e) {
+  if (e) {
+    e.stopPropagation();
+    e.preventDefault();
+  }
+  const submenu = document.getElementById("gemini-submenu");
+  if (submenu) submenu.classList.toggle("hidden");
+}
+
+// Close Gemini submenu when hovering other top-level rows on desktop
+document.addEventListener("DOMContentLoaded", () => {
+  const menu = document.getElementById("model-menu");
+  if (menu) {
+    menu.querySelectorAll(".model-row").forEach((row) => {
+      if (row.id !== "gemini-menu-trigger") {
+        row.addEventListener("mouseenter", () => closeGeminiSubmenu());
+      }
+    });
+  }
+});
 
 // Map each model ID to its Material Symbol icon name
 const MODEL_ICONS = {
-  "qwen/qwen3.8-27b":    "visibility",
-  "openai/gpt-oss-120b": "psychology",
-  "openai/gpt-oss-20b":  "speed",
-  "allam-2-7b":          "translate",
+  "qwen/qwen3.8-27b":              "visibility",
+  "openai/gpt-oss-120b":           "psychology",
+  "openai/gpt-oss-20b":            "speed",
+  "allam-2-7b":                    "translate",
+  "gemini-auto":                   "bolt",
+  "gemini-3-flash-preview":        "auto_awesome",
+  "gemini-3.5-flash-lite":         "flash_on",
+  "gemini-3.1-flash-lite":         "speed",
+  "gemini-3.1-flash-lite-preview": "science",
+  "gemini-flash-lite-latest":      "update",
+  "gemma-4-31b-it":                "chat",
+  "gemma-4-26b-a4b-it":            "chat",
 };
 
 function selectModel(modelId, modelName) {
@@ -546,6 +602,8 @@ function selectModel(modelId, modelName) {
 
   const menu = document.getElementById("model-menu");
   if (menu) menu.classList.add("hidden");
+  const submenu = document.getElementById("gemini-submenu");
+  if (submenu) submenu.classList.add("hidden");
 }
 
 // Close dropdowns on outside click
@@ -557,11 +615,14 @@ document.addEventListener("click", (e) => {
   }
 
   const modelMenu = document.getElementById("model-menu");
+  const geminiSub = document.getElementById("gemini-submenu");
   const modelBtn = document.getElementById("model-selector-btn");
-  if (modelMenu && !modelMenu.classList.contains("hidden") && !modelMenu.contains(e.target) && (!modelBtn || !modelBtn.contains(e.target))) {
-    modelMenu.classList.add("hidden");
+  const insideMenus = (modelMenu && modelMenu.contains(e.target)) || (geminiSub && geminiSub.contains(e.target)) || (modelBtn && modelBtn.contains(e.target));
+  if (!insideMenus) {
+    if (modelMenu) modelMenu.classList.add("hidden");
+    if (geminiSub) geminiSub.classList.add("hidden");
   }
-  
+
   // Close any open history dropdowns
   document.querySelectorAll(".history-dropdown-menu").forEach(menu => {
     if (!menu.classList.contains("hidden")) {
@@ -584,7 +645,15 @@ const VALID_MODELS = [
   'qwen/qwen3.8-27b',
   'openai/gpt-oss-120b',
   'openai/gpt-oss-20b',
-  'allam-2-7b'
+  'allam-2-7b',
+  'gemini-auto',
+  'gemini-3-flash-preview',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-flash-lite-latest',
+  'gemma-4-31b-it',
+  'gemma-4-26b-a4b-it'
 ];
 
 if (!VALID_MODELS.includes(currentModel)) {
@@ -679,83 +748,425 @@ function removeImage() {
 }
 
 // ---------------------------------------------------------
-// Voice Input Logic
+// Voice Input Logic (Inline Editable, Light-Gray Live Text, Red Square Stop)
 // ---------------------------------------------------------
 let mediaRecorder = null;
 let audioChunks = [];
 let isRecording = false;
+let speechRecognition = null;
+let hasLiveTranscript = false;
+let recordingStream = null;
+let pitchAudioCtx = null;
+let pitchAnimFrame = null;
+let stopFinalizeResolver = null;
 
-async function toggleRecording() {
+// Inline mirror state
+let voiceSplitIndex = 0;        // chars before this index are pre-existing (normal color)
+let voiceCommittedText = "";    // committed text so far during recording
+let voiceInterimLength = 0;     // length of trailing interim text currently in textarea
+let isProgrammaticVoiceEdit = false;
+
+function _escapeVoiceHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function _joinInline(base, addition) {
+  const clean = (addition || "").trim();
+  if (!clean) return base;
+  if (!base) return clean;
+  return /\s$/.test(base) ? base + clean : base + " " + clean;
+}
+
+function _syncVoiceBackdrop() {
+  const input = document.getElementById("user-input");
+  const backdrop = document.getElementById("user-input-backdrop");
+  if (!input || !backdrop || !isRecording) return;
+
+  const val = input.value || "";
+  if (voiceSplitIndex > val.length) {
+    voiceSplitIndex = val.length;
+  }
+
+  const pre = val.slice(0, voiceSplitIndex);
+  const live = val.slice(voiceSplitIndex);
+  const trail = val.endsWith("\n") ? " " : "";
+  backdrop.innerHTML =
+    `<span class="voice-committed-span">${_escapeVoiceHtml(pre)}</span>` +
+    `<span class="voice-live-span">${_escapeVoiceHtml(live + trail)}</span>`;
+  backdrop.scrollTop = input.scrollTop;
+}
+
+// Keep user's manual typing/edits intact while recording!
+document.addEventListener("DOMContentLoaded", () => {
+  const input = document.getElementById("user-input");
+  const backdrop = document.getElementById("user-input-backdrop");
+  if (!input) return;
+
+  input.addEventListener("input", () => {
+    if (!isRecording || isProgrammaticVoiceEdit) return;
+    // User manually edited text while speaking: commit current value so it's never overwritten
+    voiceCommittedText = input.value;
+    voiceInterimLength = 0;
+    if (voiceSplitIndex > input.value.length) {
+      voiceSplitIndex = input.value.length;
+    }
+    _syncVoiceBackdrop();
+  });
+
+  input.addEventListener("scroll", () => {
+    if (backdrop && isRecording) {
+      backdrop.scrollTop = input.scrollTop;
+    }
+  });
+});
+
+function _applyVoiceText(committed, interim) {
+  const input = document.getElementById("user-input");
+  if (!input) return;
+
+  let full = committed || "";
+  if (interim && interim.trim()) {
+    full = _joinInline(full, interim);
+    voiceInterimLength = full.length - (committed ? committed.length : 0);
+  } else {
+    voiceInterimLength = 0;
+  }
+
+  isProgrammaticVoiceEdit = true;
+  input.value = full;
+  autoExpand(input);
+  isProgrammaticVoiceEdit = false;
+  _syncVoiceBackdrop();
+}
+
+function _startPitchVisualizer(stream) {
+  const bar1 = document.getElementById("voice-bar-1");
+  const bar2 = document.getElementById("voice-bar-2");
+  const bar3 = document.getElementById("voice-bar-3");
+  if (!bar1 || !bar2 || !bar3) return;
+
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    pitchAudioCtx = new AudioCtx();
+    const source = pitchAudioCtx.createMediaStreamSource(stream);
+    const analyser = pitchAudioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.8;
+    source.connect(analyser);
+
+    const timeData = new Uint8Array(analyser.fftSize);
+    const freqData = new Uint8Array(analyser.frequencyBinCount);
+    let h1 = 5, h2 = 7, h3 = 5;
+
+    const tick = () => {
+      if (!isRecording) return;
+      analyser.getByteTimeDomainData(timeData);
+      analyser.getByteFrequencyData(freqData);
+
+      // True RMS amplitude from waveform
+      let sumSq = 0;
+      for (let i = 0; i < timeData.length; i++) {
+        const norm = (timeData[i] - 128) / 128;
+        sumSq += norm * norm;
+      }
+      const rms = Math.sqrt(sumSq / timeData.length);
+
+      // Noise gate so silence sits calmly without jitter
+      const gated = rms < 0.015 ? 0 : Math.min(1, (rms - 0.015) * 6.5);
+      const level = Math.pow(gated, 0.72);
+
+      // Low & mid speech formant tilt (bins 2..14 cover ~350Hz-2400Hz)
+      const bandAvg = (from, to) => {
+        let s = 0;
+        for (let i = from; i <= to && i < freqData.length; i++) s += freqData[i];
+        return s / Math.max(1, (to - from + 1) * 255);
+      };
+      const lowTilt = bandAvg(2, 5);
+      const midTilt = bandAvg(6, 14);
+
+      const t1 = 5 + Math.min(10, (level * 0.72 + lowTilt * 0.28) * 10);
+      const t2 = 6 + Math.min(12, level * 12);
+      const t3 = 5 + Math.min(10, (level * 0.76 + midTilt * 0.24) * 10);
+
+      // Smooth exponential damping for fluid Antigravity-like motion
+      h1 += (t1 - h1) * 0.28;
+      h2 += (t2 - h2) * 0.30;
+      h3 += (t3 - h3) * 0.28;
+
+      bar1.style.height = h1.toFixed(1) + "px";
+      bar2.style.height = h2.toFixed(1) + "px";
+      bar3.style.height = h3.toFixed(1) + "px";
+
+      pitchAnimFrame = requestAnimationFrame(tick);
+    };
+    pitchAnimFrame = requestAnimationFrame(tick);
+  } catch (e) {
+    console.warn("Pitch visualizer unavailable:", e);
+  }
+}
+
+function _stopPitchVisualizer() {
+  if (pitchAnimFrame) {
+    cancelAnimationFrame(pitchAnimFrame);
+    pitchAnimFrame = null;
+  }
+  if (pitchAudioCtx) {
+    pitchAudioCtx.close().catch(() => {});
+    pitchAudioCtx = null;
+  }
+  ["voice-bar-1", "voice-bar-2", "voice-bar-3"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.height = "5px";
+  });
+}
+
+function _startLiveSpeechRecognition() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) return;
+
+  try {
+    speechRecognition = new SpeechRec();
+    speechRecognition.continuous = true;
+    speechRecognition.interimResults = true;
+    speechRecognition.lang = navigator.language || "en-US";
+
+    speechRecognition.onresult = (event) => {
+      if (!isRecording) return;
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        const transcript = result[0] ? result[0].transcript : "";
+        if (result.isFinal) {
+          if (transcript.trim()) {
+            hasLiveTranscript = true;
+            voiceCommittedText = _joinInline(voiceCommittedText, transcript);
+          }
+        } else {
+          interim += transcript;
+        }
+      }
+      _applyVoiceText(voiceCommittedText, interim);
+    };
+
+    speechRecognition.onerror = (e) => {
+      if (e.error !== "no-speech" && e.error !== "aborted") {
+        console.warn("Live speech recognition note:", e.error);
+      }
+    };
+
+    speechRecognition.onend = () => {
+      if (isRecording && speechRecognition) {
+        try {
+          speechRecognition.start();
+        } catch (_) {}
+      }
+    };
+
+    speechRecognition.start();
+  } catch (e) {
+    console.warn("Web Speech API start error:", e);
+    speechRecognition = null;
+  }
+}
+
+function _setMicIconIdle(micBtn, micIcon) {
+  if (micBtn) {
+    micBtn.classList.remove("recording-pulse", "is-recording-btn");
+    micBtn.title = "Voice input";
+    micBtn.setAttribute("aria-label", "Voice input");
+  }
+  if (micIcon) {
+    micIcon.className = "material-symbols-outlined text-[18px] md:text-[20px]";
+    micIcon.innerText = "mic";
+  }
+}
+
+function _resetVoiceUI() {
   const micBtn = document.getElementById("mic-btn");
   const micIcon = document.getElementById("mic-icon");
   const inputWrapper = document.getElementById("input-wrapper");
-  const recordingWave = document.getElementById("recording-wave");
+  const input = document.getElementById("user-input");
+  const backdrop = document.getElementById("user-input-backdrop");
+  const inlineStatus = document.getElementById("voice-inline-status");
+  const pitchBars = document.getElementById("voice-pitch-bars");
+  const statusText = document.getElementById("voice-status-text");
 
-  if (isRecording) {
-    // Stop recording
-    mediaRecorder.stop();
-    micBtn.classList.remove("recording-pulse");
-    micIcon.innerText = "mic";
-    inputWrapper.classList.remove("recording-glow");
-    recordingWave.classList.add("hidden");
+  _setMicIconIdle(micBtn, micIcon);
+  if (inputWrapper) inputWrapper.classList.remove("recording-glow");
+  if (input) {
+    input.classList.remove("is-voice-mirror");
+    input.placeholder = "Message...";
+  }
+  if (backdrop) {
+    backdrop.classList.add("hidden");
+    backdrop.innerHTML = "";
+  }
+  if (inlineStatus) inlineStatus.classList.add("hidden");
+  
+  if (statusText) statusText.classList.add("hidden");
+  _stopPitchVisualizer();
+
+  if (recordingStream) {
+    recordingStream.getTracks().forEach((track) => track.stop());
+    recordingStream = null;
+  }
+}
+
+function stopRecordingAndFinalize() {
+  if (!isRecording) return Promise.resolve();
+  return new Promise((resolve) => {
+    stopFinalizeResolver = resolve;
     isRecording = false;
-  } else {
-    // Start recording
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaRecorder = new MediaRecorder(stream);
-      audioChunks = [];
 
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunks.push(event.data);
-        }
-      };
+    const micBtn = document.getElementById("mic-btn");
+    const micIcon = document.getElementById("mic-icon");
+    const pitchBars = document.getElementById("voice-pitch-bars");
+    const statusText = document.getElementById("voice-status-text");
+    const input = document.getElementById("user-input");
+    const backdrop = document.getElementById("user-input-backdrop");
 
-      mediaRecorder.onstop = async () => {
-        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
-        
-        // Show loading state
-        micIcon.innerText = "hourglass_empty";
-        micIcon.classList.add("animate-spin");
-        
-        const formData = new FormData();
-        formData.append('audio', audioBlob, 'recording.webm');
+    // Convert live gray voice text immediately to normal text color on stop
+    if (input) input.classList.remove("is-voice-mirror");
+    if (backdrop) {
+      backdrop.classList.add("hidden");
+      backdrop.innerHTML = "";
+    }
 
-        try {
+    if (micBtn) {
+      micBtn.classList.remove("recording-pulse", "is-recording-btn");
+      micBtn.title = "Finalizing...";
+      micBtn.setAttribute("aria-label", "Finalizing");
+    }
+    if (micIcon) {
+      micIcon.className = "material-symbols-outlined text-[18px] md:text-[20px] animate-spin";
+      micIcon.innerText = "hourglass_empty";
+    }
+    
+    if (statusText) {
+      statusText.textContent = "Finalizing...";
+      statusText.classList.remove("hidden");
+    }
+    _stopPitchVisualizer();
+
+    if (speechRecognition) {
+      const rec = speechRecognition;
+      speechRecognition = null;
+      try {
+        rec.onend = null;
+        rec.stop();
+      } catch (_) {}
+    }
+
+    // Keep whatever inline text (including user edits & trailing interim) is already in #user-input
+    if (input && input.value.trim().length > voiceSplitIndex) {
+      hasLiveTranscript = true;
+    }
+
+    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+      mediaRecorder.stop();
+    } else {
+      _resetVoiceUI();
+      const done = stopFinalizeResolver;
+      stopFinalizeResolver = null;
+      if (done) done();
+    }
+  });
+}
+
+async function toggleRecording() {
+  if (isRecording) {
+    await stopRecordingAndFinalize();
+    return;
+  }
+
+  const micBtn = document.getElementById("mic-btn");
+  const micIcon = document.getElementById("mic-icon");
+  const inputWrapper = document.getElementById("input-wrapper");
+  const input = document.getElementById("user-input");
+  const backdrop = document.getElementById("user-input-backdrop");
+  const inlineStatus = document.getElementById("voice-inline-status");
+  const pitchBars = document.getElementById("voice-pitch-bars");
+  const statusText = document.getElementById("voice-status-text");
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recordingStream = stream;
+    mediaRecorder = new MediaRecorder(stream);
+    audioChunks = [];
+    hasLiveTranscript = false;
+    voiceInterimLength = 0;
+
+    const currentVal = input ? input.value : "";
+    voiceSplitIndex = currentVal.length;
+    voiceCommittedText = currentVal;
+
+    mediaRecorder.ondataavailable = (event) => {
+      if (event.data.size > 0) {
+        audioChunks.push(event.data);
+      }
+    };
+
+    mediaRecorder.onstop = async () => {
+      try {
+        if (!hasLiveTranscript && audioChunks.length > 0) {
+          const audioBlob = new Blob(audioChunks, { type: "audio/webm" });
+          const formData = new FormData();
+          formData.append("audio", audioBlob, "recording.webm");
           const res = await fetch("/transcribe", {
             method: "POST",
-            body: formData
+            body: formData,
           });
           const data = await res.json();
-          if (data.text) {
-            const input = document.getElementById("user-input");
-            input.value = (input.value + " " + data.text).trim();
+          if (data.text && input) {
+            input.value = _joinInline(input.value, data.text);
             autoExpand(input);
           } else if (data.error) {
-            alert("Transcription Error: " + data.error);
+            console.warn("Transcription error:", data.error);
           }
-        } catch (err) {
-          console.error("Transcription failed", err);
-        } finally {
-          // BUG 8 FIX: Always reset UI and release mic tracks,
-          // even if transcription fetch threw an exception.
-          micIcon.innerText = "mic";
-          micIcon.classList.remove("animate-spin");
-          stream.getTracks().forEach(track => track.stop());
         }
-      };
+      } catch (err) {
+        console.error("Transcription failed", err);
+      } finally {
+        _resetVoiceUI();
+        const done = stopFinalizeResolver;
+        stopFinalizeResolver = null;
+        if (done) done();
+      }
+    };
 
-      mediaRecorder.start();
-      micBtn.classList.add("recording-pulse");
-      micIcon.innerText = "stop";
-      inputWrapper.classList.add("recording-glow");
-      recordingWave.classList.remove("hidden");
-      isRecording = true;
-    } catch (err) {
-      console.error("Mic permission denied", err);
-      alert("Please allow microphone access to use voice input.");
+    isRecording = true;
+    mediaRecorder.start();
+
+    if (input) {
+      input.placeholder = ""; // Remove "Message..." immediately when speaking starts
+      input.classList.add("is-voice-mirror");
+      input.focus();
     }
+    if (backdrop) backdrop.classList.remove("hidden");
+    _syncVoiceBackdrop();
+
+    if (micBtn) {
+      micBtn.classList.add("recording-pulse", "is-recording-btn");
+      micBtn.title = "Stop Recording";
+      micBtn.setAttribute("aria-label", "Stop Recording");
+    }
+    if (micIcon) {
+      micIcon.className = "flex items-center justify-center";
+      micIcon.innerHTML = '<span id="voice-pitch-bars" class="axon-pitch-bars" aria-hidden="true"><span id="voice-bar-1" class="axon-pitch-bar" style="background:#ffffff;"></span><span id="voice-bar-2" class="axon-pitch-bar" style="background:#ffffff;"></span><span id="voice-bar-3" class="axon-pitch-bar" style="background:#ffffff;"></span></span>';
+    }
+    if (inputWrapper) inputWrapper.classList.add("recording-glow");
+    
+    if (statusText) statusText.classList.add("hidden");
+
+    _startPitchVisualizer(stream);
+    _startLiveSpeechRecognition();
+  } catch (err) {
+    console.error("Mic permission denied", err);
+    alert("Please allow microphone access to use voice input.");
   }
 }
 
@@ -821,6 +1232,9 @@ async function fetchAndDisplaySuggestions(wrapper, botMessageText) {
 }
 
 async function sendMessage() {
+  if (typeof isRecording !== "undefined" && isRecording && typeof stopRecordingAndFinalize === "function") {
+    await stopRecordingAndFinalize();
+  }
   const input = document.getElementById("user-input");
   const text = input.value.trim();
   const base64Img = currentImageBase64;
@@ -848,6 +1262,10 @@ async function sendMessage() {
   activeController = new AbortController();
 
   try {
+    if (!base64Img && typeof detectAndHandleMedia === 'function') {
+      const handledMedia = await detectAndHandleMedia(text, currentModel, activeController.signal);
+      if (handledMedia) return;
+    }
     const doWebSearch = typeof isWebSearchActive === 'function' ? isWebSearchActive() : false;
     const res = await fetch("/chat", {
       method: "POST",
@@ -1185,10 +1603,25 @@ async function loadChat(id) {
         content: m.content || ""
       }))
     ];
+    let lastGenImg = null;
+    let lastGenPrompt = null;
+    for (let i = currentMessages.length - 1; i >= 0; i--) {
+      if (currentMessages[i].image && !lastGenImg && currentMessages[i].role !== "user") {
+        lastGenImg = currentMessages[i].image;
+      }
+      if (currentMessages[i].imagePrompt && !lastGenPrompt) {
+        lastGenPrompt = currentMessages[i].imagePrompt;
+      }
+      if (lastGenImg && lastGenPrompt) break;
+    }
     await fetch("/restore-session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: sessionMessages })
+      body: JSON.stringify({
+        messages: sessionMessages,
+        last_generated_image: lastGenImg,
+        last_image_prompt: lastGenPrompt
+      })
     });
   } catch (err) {
     console.error("Failed to restore Flask session for loaded chat", err);
@@ -1200,7 +1633,7 @@ async function loadChat(id) {
   thread.classList.remove("hidden");
 
   // PASS isHistory = true SO RENDERING PAST CHATS NEVER RE-TRIGGERS MEMORY SAVES!
-  currentMessages.forEach(m => addBubble(m.role === "user" ? "user" : "bot", m.content, m.image, true));
+  currentMessages.forEach(m => addBubble(m.role === "user" ? "user" : "bot", m.content, (m.images && m.images.length ? m.images : m.image), true));
   document.getElementById("chat-title").textContent = chat.title;
 
   if (window.innerWidth < 768) {

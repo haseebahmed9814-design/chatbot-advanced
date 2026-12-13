@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Axon AI</title>
+<title>Axon AI v2.0</title>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet"/>
@@ -237,16 +237,56 @@
     border: none !important;
   }
 
+
+  .model-badge.badge-textonly {
+    background: rgba(122, 117, 130, 0.14);
+    color: #5f5b66;
+    border: 1px solid rgba(122, 117, 130, 0.25);
+  }
+  html.dark .model-badge.badge-textonly {
+    background: rgba(148, 163, 184, 0.14);
+    color: #94a3b8;
+    border-color: rgba(148, 163, 184, 0.25);
+  }
+  #gemini-submenu {
+    width: 300px !important;
+    max-height: min(420px, calc(100dvh - 84px));
+    overflow-y: auto;
+    padding: 6px !important;
+    background: #ffffff;
+    border: 1px solid rgba(79, 55, 138, 0.18) !important;
+    box-shadow: 0 10px 34px rgba(79, 55, 138, 0.16), 0 2px 8px rgba(0,0,0,0.08) !important;
+    border-radius: 14px !important;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(103, 80, 164, 0.35) transparent;
+  }
+  html.dark #gemini-submenu {
+    background: #1a1528;
+    border-color: rgba(207, 188, 255, 0.15) !important;
+    box-shadow: 0 10px 34px rgba(0,0,0,0.55) !important;
+  }
+
   /* ── Model Dropdown Panel ────────────────────────────────────────────── */
   #model-menu {
     width: 295px !important;
-    max-height: 420px;
+    max-height: min(420px, calc(100dvh - 84px));
     overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(103, 80, 164, 0.35) transparent;
     padding: 6px !important;
     background: #ffffff;
     border: 1px solid rgba(79, 55, 138, 0.18) !important;
     box-shadow: 0 8px 32px rgba(79, 55, 138, 0.14), 0 2px 8px rgba(0,0,0,0.08) !important;
     border-radius: 14px !important;
+  }
+
+  #model-menu::-webkit-scrollbar { width: 5px; }
+  #model-menu::-webkit-scrollbar-track { background: transparent; }
+  #model-menu::-webkit-scrollbar-thumb {
+    background: rgba(103, 80, 164, 0.35);
+    border-radius: 9999px;
   }
   html.dark #model-menu {
     background: #1a1528;
@@ -313,6 +353,302 @@
     text-overflow: ellipsis;
   }
   html.dark .model-row-name { color: #e6e0e9; }
+
+
+
+
+  /* ── Inline Voice Backdrop (light-gray live text, normal committed text) ── */
+  #user-input-backdrop {
+    font-family: 'Inter', sans-serif;
+    letter-spacing: normal;
+    word-spacing: normal;
+  }
+  .voice-committed-span {
+    color: #1d1b20;
+  }
+  html.dark .voice-committed-span {
+    color: #e2e8f0;
+  }
+  .voice-live-span {
+    color: #9ca3af;
+  }
+  html.dark .voice-live-span {
+    color: #94a3b8;
+  }
+  #user-input.is-voice-mirror {
+    color: transparent !important;
+    caret-color: #1d1b20;
+  }
+  html.dark #user-input.is-voice-mirror {
+    color: transparent !important;
+    caret-color: #e2e8f0;
+  }
+  .axon-stop-square {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background-color: #ef4444;
+    display: inline-block;
+  }
+
+
+  #mic-btn.is-recording-btn {
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.18);
+  }
+  #mic-btn.is-recording-btn:hover {
+    background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
+  }
+
+  /* ── Dynamic 3-Bar Voice Pitch Indicator ────────────────────────────── */
+  .axon-pitch-bars {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 18px;
+  }
+  .axon-pitch-bar {
+    width: 3px;
+    height: 5px;
+    border-radius: 9999px;
+    background: #6750a4;
+  }
+  html.dark .axon-pitch-bar {
+    background: #cfbcff;
+  }
+
+
+
+  @media (max-width: 767px) {
+    #model-menu,
+    #gemini-submenu {
+      position: fixed !important;
+      top: 58px !important;
+      left: 12px !important;
+      right: 12px !important;
+      width: auto !important;
+      max-width: calc(100vw - 24px) !important;
+      margin-top: 0 !important;
+      max-height: calc(100dvh - 80px) !important;
+    }
+  }
+  @media (max-width: 639px) {
+    .axon-media-row .axon-media-slot {
+      flex: 0 0 215px;
+      width: 215px;
+    }
+  }
+
+  /* ── Single-Row Horizontal Scrollable Media Strip ─────────────────────── */
+  .axon-media-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 6px;
+    width: 100%;
+    max-width: 100%;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(103, 80, 164, 0.35) transparent;
+  }
+  .axon-media-row::-webkit-scrollbar { height: 6px; }
+  .axon-media-row::-webkit-scrollbar-track { background: transparent; }
+  .axon-media-row::-webkit-scrollbar-thumb {
+    background: rgba(103, 80, 164, 0.35);
+    border-radius: 9999px;
+  }
+  .axon-media-row .axon-media-slot {
+    flex: 0 0 240px;
+    width: 240px;
+    scroll-snap-align: start;
+  }
+  @media (min-width: 640px) {
+    .axon-media-row .axon-media-slot {
+      flex: 0 0 255px;
+      width: 255px;
+    }
+  }
+
+  /* ── Creative Media Cards (Music, Audio, Image, Video) ───────────────── */
+  .axon-switch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    margin-bottom: 10px;
+    border-radius: 9999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #4f378a;
+    background: rgba(103, 80, 164, 0.12);
+    border: 1px solid rgba(103, 80, 164, 0.25);
+  }
+  html.dark .axon-switch-pill {
+    color: #e0d2ff;
+    background: rgba(207, 188, 255, 0.12);
+    border-color: rgba(207, 188, 255, 0.25);
+  }
+
+  .axon-media-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: 1rem;
+    border: 1px solid rgba(103, 80, 164, 0.25);
+    background: linear-gradient(135deg, #f6f0ff 0%, #ebe1ff 100%);
+    box-shadow: 0 6px 20px rgba(79, 55, 138, 0.10);
+    transition: all 0.3s ease;
+    max-width: 100%;
+  }
+  html.dark .axon-media-card {
+    background: linear-gradient(135deg, #241c38 0%, #191428 100%);
+    border-color: rgba(207, 188, 255, 0.22);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Sweeping light flash while generating */
+  .axon-media-card.is-loading::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      110deg,
+      transparent 15%,
+      rgba(255, 255, 255, 0.65) 45%,
+      rgba(224, 210, 255, 0.55) 55%,
+      transparent 85%
+    );
+    animation: axonLightFlash 1.7s infinite ease-in-out;
+    pointer-events: none;
+  }
+  html.dark .axon-media-card.is-loading::after {
+    background: linear-gradient(
+      110deg,
+      transparent 15%,
+      rgba(224, 210, 255, 0.18) 48%,
+      rgba(167, 139, 250, 0.24) 55%,
+      transparent 85%
+    );
+  }
+  @keyframes axonLightFlash {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(110%); }
+  }
+
+  /* Shimmering status text */
+  .axon-shimmer-text {
+    background: linear-gradient(90deg, #4f378a 0%, #9b7ede 50%, #4f378a 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: axonTextShine 2.2s linear infinite;
+  }
+  html.dark .axon-shimmer-text {
+    background: linear-gradient(90deg, #cfbcff 0%, #ffffff 50%, #cfbcff 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  @keyframes axonTextShine {
+    0% { background-position: 200% center; }
+    100% { background-position: -200% center; }
+  }
+
+  .axon-music-box {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    min-height: 78px;
+  }
+  .axon-visual-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 220px;
+    padding: 24px;
+    text-align: center;
+  }
+
+  .axon-play-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, #6750a4, #4f378a);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(79, 55, 138, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    cursor: pointer;
+    border: none;
+  }
+  .axon-play-btn:hover { transform: scale(1.06); }
+  .axon-play-btn:active { transform: scale(0.96); }
+  .axon-play-btn.is-disabled {
+    opacity: 0.6;
+    cursor: default;
+    transform: none;
+  }
+
+  /* Subtle purple waveform pattern */
+  .axon-waveform {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 24px;
+    margin-top: 4px;
+  }
+  .axon-wave-bar {
+    width: 3px;
+    border-radius: 9999px;
+    background: rgba(103, 80, 164, 0.45);
+    transition: height 0.2s ease, background 0.2s ease;
+  }
+  html.dark .axon-wave-bar {
+    background: rgba(207, 188, 255, 0.40);
+  }
+  .axon-music-box.is-playing .axon-wave-bar {
+    background: #6750a4;
+    animation: axonWaveBounce 0.9s ease-in-out infinite alternate;
+  }
+  html.dark .axon-music-box.is-playing .axon-wave-bar {
+    background: #cfbcff;
+  }
+  @keyframes axonWaveBounce {
+    0% { transform: scaleY(0.45); }
+    100% { transform: scaleY(1.15); }
+  }
+
+  .axon-progress-track {
+    width: 100%;
+    height: 5px;
+    border-radius: 9999px;
+    background: rgba(79, 55, 138, 0.16);
+    cursor: pointer;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  html.dark .axon-progress-track {
+    background: rgba(207, 188, 255, 0.16);
+  }
+  .axon-progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #6750a4, #9b7ede);
+    transition: width 0.1s linear;
+  }
 
   /* ── Markdown Tables ────────────────────────────────────────────────── */
   .table-wrapper {
@@ -459,7 +795,7 @@
   <div class="flex items-center gap-sm mb-lg px-xs">
     <span class="material-symbols-outlined text-primary text-[28px]" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
     <div>
-      <h1 class="font-bold text-primary text-lg leading-tight">Axon AI</h1>
+      <h1 class="font-bold text-primary text-lg leading-tight flex items-center gap-1.5">Axon AI <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary dark:bg-purple-400/15 dark:text-purple-200">v2.0</span></h1>
       <p class="text-[11px] text-on-surface-variant dark-text-muted leading-tight">By <span class="font-medium text-primary dark:text-blue-400">Muhammad Haseeb Ahmed</span></p>
     </div>
     <button class="ml-auto md:hidden p-xs dark-hover rounded-full" onclick="closeSidebar()" aria-label="Close menu">
@@ -554,6 +890,7 @@
         <div id="model-menu" class="hidden absolute top-full left-0 mt-2 z-50">
           <div id="model-menu-header">Select Model</div>
 
+          <!-- 1. Qwen 3.8 27B -->
           <button onclick="selectModel('qwen/qwen3.8-27b', 'Qwen 3.8 27B')" class="model-row">
             <span class="model-row-left">
               <span class="model-row-icon"><span class="material-symbols-outlined">visibility</span></span>
@@ -562,6 +899,22 @@
             <span class="model-badge badge-vision">Vision &amp; Text</span>
           </button>
 
+          <!-- 2. Google Gemini (opens sub-dropdown) -->
+          <button id="gemini-menu-trigger"
+                  onclick="toggleGeminiSubmenu(event)"
+                  onmouseenter="openGeminiSubmenu()"
+                  class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">auto_awesome</span></span>
+              <span class="model-row-name">Google Gemini</span>
+            </span>
+            <span class="flex items-center gap-1">
+              <span class="model-badge badge-vision">Models</span>
+              <span class="material-symbols-outlined text-[16px] text-on-surface-variant dark-text-muted">chevron_right</span>
+            </span>
+          </button>
+
+          <!-- 3. GPT-OSS 120B -->
           <button onclick="selectModel('openai/gpt-oss-120b', 'GPT-OSS 120B')" class="model-row">
             <span class="model-row-left">
               <span class="model-row-icon"><span class="material-symbols-outlined">psychology</span></span>
@@ -570,6 +923,7 @@
             <span class="model-badge badge-fast">High Intelligence</span>
           </button>
 
+          <!-- 4. GPT-OSS 20B -->
           <button onclick="selectModel('openai/gpt-oss-20b', 'GPT-OSS 20B')" class="model-row">
             <span class="model-row-left">
               <span class="model-row-icon"><span class="material-symbols-outlined">speed</span></span>
@@ -578,6 +932,7 @@
             <span class="model-badge badge-fast">Ultra Fast</span>
           </button>
 
+          <!-- 5. ALLaM 2 7B -->
           <button onclick="selectModel('allam-2-7b', 'ALLaM 2 7B')" class="model-row">
             <span class="model-row-left">
               <span class="model-row-icon"><span class="material-symbols-outlined">translate</span></span>
@@ -586,9 +941,81 @@
             <span class="model-badge badge-fast">Multilingual</span>
           </button>
         </div>
-      </div>
 
-      <!-- Real-Time Web Search Toggle Button -->
+        <!-- Google Gemini Sub-Dropdown -->
+        <div id="gemini-submenu" class="hidden absolute top-full left-0 md:left-[302px] mt-2 md:mt-[48px] z-[55]">
+          <div class="flex items-center justify-between px-2.5 py-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant dark-text-muted">Google AI Models</span>
+            <button onclick="closeGeminiSubmenu(event)" class="md:hidden text-xs text-primary font-semibold flex items-center gap-0.5">
+              <span class="material-symbols-outlined text-[14px]">arrow_back</span> Back
+            </button>
+          </div>
+
+          <button onclick="selectModel('gemini-auto', 'Gemini Auto')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">bolt</span></span>
+              <span class="model-row-name">Auto (Best Available)</span>
+            </span>
+            <span class="model-badge badge-vision">Auto Pick</span>
+          </button>
+
+          <button onclick="selectModel('gemini-3-flash-preview', 'Gemini 3 Flash')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">auto_awesome</span></span>
+              <span class="model-row-name">Gemini 3 Flash</span>
+            </span>
+            <span class="model-badge badge-vision">Vision &amp; Text</span>
+          </button>
+
+          <button onclick="selectModel('gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">flash_on</span></span>
+              <span class="model-row-name">Gemini 3.5 Flash-Lite</span>
+            </span>
+            <span class="model-badge badge-vision">Vision &amp; Text</span>
+          </button>
+
+          <button onclick="selectModel('gemini-3.1-flash-lite', 'Gemini 3.1 Flash-Lite')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">speed</span></span>
+              <span class="model-row-name">Gemini 3.1 Flash-Lite</span>
+            </span>
+            <span class="model-badge badge-vision">Vision &amp; Text</span>
+          </button>
+
+          <button onclick="selectModel('gemini-3.1-flash-lite-preview', 'Gemini 3.1 Lite Preview')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">science</span></span>
+              <span class="model-row-name">Gemini 3.1 Lite Preview</span>
+            </span>
+            <span class="model-badge badge-vision">Vision &amp; Text</span>
+          </button>
+
+          <button onclick="selectModel('gemini-flash-lite-latest', 'Gemini Flash-Lite Latest')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">update</span></span>
+              <span class="model-row-name">Gemini Flash-Lite Latest</span>
+            </span>
+            <span class="model-badge badge-vision">Vision &amp; Text</span>
+          </button>
+
+          <button onclick="selectModel('gemma-4-31b-it', 'Gemma 4 31B')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">chat</span></span>
+              <span class="model-row-name">Gemma 4 31B</span>
+            </span>
+            <span class="model-badge badge-textonly">Text Only</span>
+          </button>
+
+          <button onclick="selectModel('gemma-4-26b-a4b-it', 'Gemma 4 26B')" class="model-row">
+            <span class="model-row-left">
+              <span class="model-row-icon"><span class="material-symbols-outlined">chat</span></span>
+              <span class="model-row-name">Gemma 4 26B</span>
+            </span>
+            <span class="model-badge badge-textonly">Text Only</span>
+          </button>
+        </div>
+      </div><!-- Real-Time Web Search Toggle Button -->
       <button id="websearch-btn" onclick="toggleWebSearch()" class="flex items-center gap-1 text-xs font-medium text-on-surface-variant dark-text-muted hover:text-primary transition-colors px-2 py-1 rounded border border-outline-variant/40 hover:bg-surface-variant dark:hover:bg-surface-container-high ml-2" title="Toggle Real-Time Web Search">
         <span id="websearch-icon" class="material-symbols-outlined text-[16px]">language</span>
         <span class="hidden sm:inline">Search</span>
@@ -654,8 +1081,7 @@
       </button>
 
       <div id="input-wrapper" class="relative flex flex-col bg-surface-container-lowest dark-surface rounded-3xl border border-outline-variant dark-border shadow-sm focus-within:border-primary transition-all duration-300">
-      
-      <!-- Image Preview Container -->
+<!-- Image Preview Container -->
       <div id="image-preview-container" class="hidden px-lg pt-md pb-xs">
         <div class="relative inline-block">
           <img id="image-preview-img" src="" class="h-16 w-16 object-cover rounded-xl border border-outline-variant dark-border" alt="Preview">
@@ -676,34 +1102,27 @@
             <button onclick="document.getElementById('image-upload').click(); toggleAttachMenu();" class="w-full flex items-center gap-sm px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors">
               <span class="material-symbols-outlined text-[18px] text-primary">image</span> Upload Image
             </button>
+          
           </div>
         </div>
         
-        <div class="relative w-full flex items-center min-w-0">
+        <div id="voice-editor-wrap" class="relative w-full flex items-center min-w-0">
+          <div id="user-input-backdrop" aria-hidden="true"
+               class="hidden absolute inset-0 pointer-events-none whitespace-pre-wrap break-words text-[15px] md:text-sm leading-normal py-1.5 px-1.5 overflow-hidden"></div>
           <textarea id="user-input"
-                    class="w-full bg-transparent border-none focus:ring-0 resize-none text-[15px] md:text-sm dark-text placeholder:text-on-surface-variant/60 py-1.5 px-1.5 max-h-[120px] hide-scrollbar"
+                    class="relative z-10 w-full bg-transparent border-none focus:ring-0 resize-none text-[15px] md:text-sm leading-normal dark-text placeholder:text-on-surface-variant/60 py-1.5 px-1.5 max-h-[120px] hide-scrollbar"
                     placeholder="Message..." rows="1" style="min-height:36px;"
                     oninput="autoExpand(this)"
                     onkeydown="handleKeydown(event)"></textarea>
-          
-          <!-- Recording Wave UI (Hidden by default) -->
-          <div id="recording-wave" class="hidden absolute inset-0 bg-surface-container-lowest dark-surface rounded-xl flex items-center px-sm gap-1 pl-2">
-            <span class="text-xs text-primary font-medium mr-2 animate-pulse">Listening...</span>
-            <div class="wave-bar h-[10px]"></div>
-            <div class="wave-bar h-[10px]"></div>
-            <div class="wave-bar h-[10px]"></div>
-            <div class="wave-bar h-[10px]"></div>
-            <div class="wave-bar h-[10px]"></div>
-          </div>
         </div>
-        
+        <span id="voice-status-text" class="hidden text-[11px] font-medium text-primary dark:text-purple-300 px-1.5 flex-shrink-0">Finalizing...</span>
         <!-- Prompt Enhancer Button -->
         <button id="enhance-btn" onclick="enhanceCurrentPrompt()" class="p-1 text-on-surface-variant dark-text-muted hover:bg-surface-variant dark-hover hover:text-primary flex-shrink-0 flex items-center justify-center h-[36px] w-[36px] md:h-[40px] md:w-[40px] rounded-full transition-colors" aria-label="Enhance prompt with AI" title="Enhance prompt with AI">
           <span class="material-symbols-outlined text-[18px] md:text-[20px]" id="enhance-icon">auto_awesome</span>
         </button>
 
         <!-- Microphone Button -->
-        <button id="mic-btn" onclick="toggleRecording()" class="p-1 text-on-surface-variant dark-text-muted hover:bg-surface-variant dark-hover flex-shrink-0 flex items-center justify-center h-[36px] w-[36px] md:h-[40px] md:w-[40px] rounded-full transition-colors" aria-label="Voice input" title="Voice input">
+        <button id="mic-btn" onclick="toggleRecording()" class="p-1 text-black dark:text-white hover:bg-surface-variant dark-hover flex-shrink-0 flex items-center justify-center h-[36px] w-[36px] md:h-[40px] md:w-[40px] rounded-full transition-colors" aria-label="Voice input" title="Voice input">
           <span class="material-symbols-outlined text-[18px] md:text-[20px]" id="mic-icon">mic</span>
         </button>
 
@@ -712,18 +1131,19 @@
         </button>
       </div>
       </div>
-      <p class="text-center text-[11px] text-on-surface-variant/70 dark-text-muted mt-xs">Axon AI • Created by <span class="font-semibold text-primary dark:text-blue-400">Muhammad Haseeb Ahmed</span></p>
+      <p class="text-center text-[11px] text-on-surface-variant/70 dark-text-muted mt-xs">Axon AI v2.0 • Created by <span class="font-semibold text-primary dark:text-blue-400">Muhammad Haseeb Ahmed</span></p>
   </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-<script src="{{ url_for('static', filename='memory.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='memory.js') }}?v=5"></script>
 <script src="{{ url_for('static', filename='DB.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='tts.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='enhancer.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='websearch.js') }}?v=1"></script>
-<script src="{{ url_for('static', filename='script.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='media.js') }}?v=7"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v=14"></script>
 
 
 

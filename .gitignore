@@ -22,3 +22,7 @@ env/
 # OS files
 .DS_Store
 Thumbs.db
+
+
+# Generated media cache (local testing)
+generated_media/

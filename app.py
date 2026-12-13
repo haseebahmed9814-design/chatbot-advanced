@@ -1,6 +1,7 @@
 import os
 import tempfile
-from flask import Flask, render_template, request, jsonify, session, Response
+from flask import Flask, render_template, request, jsonify, session, Response, send_from_directory
+import media_service
 from openai import OpenAI
 from dotenv import load_dotenv
 
@@ -11,6 +12,8 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-secret-change-me")
 
 
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = "gemini-3-flash-preview"
 
 client = OpenAI(
     base_url="https://api.groq.com/openai/v1",
@@ -20,7 +23,14 @@ client = OpenAI(
 MODEL_NAME = "qwen/qwen3.8-27b"
 SYSTEM_PROMPT = {
     "role": "system",
-    "content": "You are a helpful, friendly assistant operating within Axon AI, an advanced AI chatbot platform designed and engineered by Muhammad Haseeb Ahmad."
+    "content": (
+        "You are a helpful, friendly assistant operating within Axon AI, an advanced AI chatbot platform designed and engineered by Muhammad Haseeb Ahmad. "
+        "Be strictly factual, accurate, and grounded; never fabricate or guess facts or visual details you cannot observe. You have full built-in capability to generate images and analyze images directly in this chat. "
+        "If a user asks whether you can create or generate images, confirm clearly that yes, you can create images right here. "
+        "Video generation and music generation are currently unavailable from the server side; if asked about video or music generation, "
+        "politely explain that the feature is currently unavailable from the server side. "
+        "Never output JSON tool calls like dalle.text2im or fake function calls; always reply in normal natural text. Never mention any external third-party image, video, or music API provider names."
+    )
 }
 
 
@@ -55,6 +65,37 @@ def search_web_ddg(query, max_results=4):
     except Exception as e:
         print("Web search error:", e)
         return ""
+
+
+
+def _load_generated_image_data_url(filename):
+    """Load and compress a generated image from generated_media/ for vision analysis."""
+    if not filename:
+        return None
+    safe_name = os.path.basename(filename)
+    filepath = os.path.join(media_service.GENERATED_DIR, safe_name)
+    if not os.path.exists(filepath):
+        return None
+    try:
+        import base64
+        import io
+        from PIL import Image
+        with Image.open(filepath) as img:
+            img = img.convert("RGB")
+            img.thumbnail((1024, 1024))
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=85)
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            return f"data:image/jpeg;base64,{b64}"
+    except Exception as e:
+        print("Failed to load generated image for vision:", e)
+        return None
+
+
+_IMAGE_FOLLOWUP_RE = re.compile(
+    r"\b(image|picture|photo|pic|art|drawing|illustration|explain|describe|analy[sz]e|detail|color|colors|looks?|see|inside|generated|created|this|that|it)\b",
+    re.IGNORECASE,
+)
 
 
 def sanitize_messages_for_model(messages, model):
@@ -92,10 +133,181 @@ def sanitize_messages_for_model(messages, model):
     return sanitized
 
 
+
+def stream_gemini_response(messages, model=GEMINI_MODEL, web_search=False):
+    """Stream text + multimodal image analysis from Google Gemini REST API (SSE)."""
+    if not GEMINI_API_KEY:
+        raise RuntimeError("Server is missing GEMINI_API_KEY.")
+
+    import json
+    import urllib.error
+
+    active_model = model or GEMINI_MODEL
+    if active_model.startswith("models/"):
+        active_model = active_model.split("/", 1)[1]
+    if active_model == "gemini-auto":
+        active_model = GEMINI_MODEL
+
+    system_parts = []
+    contents = []
+
+    for msg in messages:
+        role = msg.get("role")
+        content = msg.get("content")
+        if role == "system":
+            if isinstance(content, str) and content.strip():
+                system_parts.append(content.strip())
+            continue
+
+        gem_role = "model" if role == "assistant" else "user"
+        parts = []
+        if isinstance(content, list):
+            for item in content:
+                if item.get("type") == "text" and item.get("text"):
+                    parts.append({"text": item["text"]})
+                elif item.get("type") == "image_url":
+                    img_url = (item.get("image_url") or {}).get("url", "")
+                    if img_url.startswith("data:") and ";base64," in img_url:
+                        header, b64_data = img_url.split(";base64,", 1)
+                        mime_type = header.split(":", 1)[1] or "image/jpeg"
+                        parts.append({
+                            "inlineData": {
+                                "mimeType": mime_type,
+                                "data": b64_data,
+                            }
+                        })
+        elif isinstance(content, str) and content.strip():
+            parts.append({"text": content})
+
+        if parts:
+            contents.append({"role": gem_role, "parts": parts})
+
+    # Optional web search context injection for Gemini
+    if web_search and contents:
+        last_user_text = ""
+        for c in reversed(contents):
+            if c["role"] == "user":
+                for p in c["parts"]:
+                    if "text" in p:
+                        last_user_text = p["text"]
+                        break
+                break
+        if last_user_text:
+            web_results = search_web_ddg(last_user_text)
+            if web_results:
+                system_parts.append(
+                    f"REAL-TIME WEB SEARCH RESULTS:\n{web_results}\n\n"
+                    "STRICT INSTRUCTION: Use the above live web search results to answer accurately."
+                )
+
+    sys_text = "\n\n".join(system_parts)
+
+    candidates = [
+        active_model,
+        "gemini-3-flash-preview",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-flash-lite-latest",
+    ]
+    seen = set()
+    models_to_try = [m for m in candidates if m and not (m in seen or seen.add(m))]
+
+    resp = None
+    last_err = None
+    for cand in models_to_try:
+        cand_payload = {
+            "contents": [dict(c, parts=list(c["parts"])) for c in contents],
+            "generationConfig": {
+                "temperature": 0.25,
+                "topP": 0.9,
+            },
+        }
+        if sys_text:
+            if cand.startswith("gemma-"):
+                # Gemma models prefer system context prepended in first user turn
+                if cand_payload["contents"] and cand_payload["contents"][0]["role"] == "user":
+                    cand_payload["contents"][0]["parts"] = [{"text": sys_text + "\n\n"}] + cand_payload["contents"][0]["parts"]
+            else:
+                cand_payload["systemInstruction"] = {"parts": [{"text": sys_text}]}
+
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{urllib.parse.quote(cand, safe='')}:streamGenerateContent?alt=sse&key={urllib.parse.quote(GEMINI_API_KEY, safe='')}"
+        )
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(cand_payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            resp = urllib.request.urlopen(req, timeout=20)
+            break
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")
+            last_err = f"Gemini API HTTP {e.code}: {err_body[:300]}"
+            if e.code in (404, 429, 500, 502, 503, 504):
+                continue
+            raise RuntimeError(last_err)
+        except Exception as e:
+            last_err = str(e)
+            continue
+
+    if resp is None:
+        raise RuntimeError(last_err or "Gemini service is temporarily busy. Please try again.")
+
+    def generator():
+        try:
+            for raw_line in resp:
+                line = raw_line.decode("utf-8", errors="ignore").strip()
+                if not line.startswith("data:"):
+                    continue
+                data_str = line[5:].strip()
+                if not data_str or data_str == "[DONE]":
+                    continue
+                try:
+                    chunk = json.loads(data_str)
+                except Exception:
+                    continue
+                candidates = chunk.get("candidates") or []
+                if not candidates:
+                    continue
+                parts = (candidates[0].get("content") or {}).get("parts") or []
+                for p in parts:
+                    txt = p.get("text")
+                    if txt:
+                        yield txt
+        except Exception as stream_err:
+            yield f"\n\n⚠️ Streaming Error: {stream_err}"
+        finally:
+            try:
+                resp.close()
+            except Exception:
+                pass
+
+    return generator()
+
+
+def _has_image_in_latest_message(messages):
+    if not messages:
+        return False
+    content = messages[-1].get("content")
+    if isinstance(content, list):
+        return any(part.get("type") == "image_url" for part in content if isinstance(part, dict))
+    return False
+
+
 def stream_chatbot_response(messages, model=None, web_search=False):
     """Send message history to model and return a stream generator with error protection."""
     active_model = model if model else MODEL_NAME
     messages_to_send = list(messages)
+
+    # Route ALL image analysis AND Gemini model chats to Gemini backend
+    is_google = active_model.startswith("gemini-") or active_model.startswith("gemma-")
+    if is_google or _has_image_in_latest_message(messages_to_send):
+        # Image requests always go to vision-capable Gemini model
+        gem_model = GEMINI_MODEL if (_has_image_in_latest_message(messages_to_send) and active_model.startswith("gemma-")) else (active_model if is_google else GEMINI_MODEL)
+        return stream_gemini_response(messages_to_send, model=gem_model, web_search=web_search)
 
     api_messages = sanitize_messages_for_model(messages_to_send, active_model)
     current_time_str = datetime.now().strftime("%A, %B %d, %Y %I:%M %p")
@@ -173,13 +385,14 @@ def stream_chatbot_response(messages, model=None, web_search=False):
 def home():
     # Start a fresh conversation each time the page loads
     session["messages"] = [SYSTEM_PROMPT]
+    session.pop("last_generated_image", None)
+    session.pop("last_image_prompt", None)
+    session.pop("last_generated_images", None)
     return render_template("index.html")
 
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    if not GROQ_API_KEY:
-        return jsonify({"error": "Server is missing GROQ_API_KEY."}), 500
 
     user_message = request.json.get("message", "").strip()
     image_data = request.json.get("image")
@@ -191,18 +404,27 @@ def chat():
 
     active_model_for_chat = requested_model
 
+    extra_gen_images = []
+    if not image_data and _IMAGE_FOLLOWUP_RE.search(user_message):
+        gen_list = session.get("last_generated_images") or []
+        if not gen_list and session.get("last_generated_image"):
+            gen_list = [session.get("last_generated_image")]
+        for fname in gen_list[-7:]:
+            durl = _load_generated_image_data_url(fname)
+            if durl:
+                extra_gen_images.append(durl)
+        if extra_gen_images:
+            image_data = extra_gen_images[0]
+
     if image_data:
-        # qwen/qwen3.8-27b is the vision model on Groq API
-        active_model_for_chat = "qwen/qwen3.8-27b"
+        # Route ALL uploaded and generated images to Gemini for vision analysis
+        active_model_for_chat = GEMINI_MODEL
         
         # API content with full image data for Groq Vision execution
-        api_content = [
-            {"type": "text", "text": user_message or "What is in this image? Please describe it in detail."},
-            {
-                "type": "image_url",
-                "image_url": {"url": image_data}
-            }
-        ]
+        imgs_for_api = extra_gen_images if extra_gen_images else [image_data]
+        api_content = [{"type": "text", "text": user_message or "What is in this image? Please describe it in detail."}]
+        for u in imgs_for_api:
+            api_content.append({"type": "image_url", "image_url": {"url": u}})
         # Session storage content (lightweight text ONLY, keeping Flask cookie < 1KB)
         session_content = user_message or "[User attached an image]"
     else:
@@ -218,6 +440,12 @@ def chat():
     # Update Flask session with lightweight text content (NO heavy base64 strings)
     history.append({"role": "user", "content": session_content})
     session["messages"] = history
+
+    if active_model_for_chat.startswith("gemini-") or active_model_for_chat.startswith("gemma-") or image_data:
+        if not GEMINI_API_KEY:
+            return jsonify({"error": "Server is missing GEMINI_API_KEY."}), 500
+    elif not GROQ_API_KEY:
+        return jsonify({"error": "Server is missing GROQ_API_KEY."}), 500
 
     try:
         stream = stream_chatbot_response(api_history, model=active_model_for_chat, web_search=web_search)
@@ -238,8 +466,6 @@ def chat():
 
 @app.route("/regenerate", methods=["POST"])
 def regenerate():
-    if not GROQ_API_KEY:
-        return jsonify({"error": "Server is missing GROQ_API_KEY."}), 500
 
     history = session.get("messages", [SYSTEM_PROMPT])
 
@@ -254,6 +480,12 @@ def regenerate():
 
     requested_model = request.json.get("model", MODEL_NAME) if request.is_json else MODEL_NAME
     web_search = request.json.get("web_search", False) if request.is_json else False
+
+    if requested_model.startswith("gemini-") or requested_model.startswith("gemma-"):
+        if not GEMINI_API_KEY:
+            return jsonify({"error": "Server is missing GEMINI_API_KEY."}), 500
+    elif not GROQ_API_KEY:
+        return jsonify({"error": "Server is missing GROQ_API_KEY."}), 500
 
     try:
         stream = stream_chatbot_response(history, model=requested_model, web_search=web_search)
@@ -283,6 +515,9 @@ def clear():
     history = session.get("messages", [SYSTEM_PROMPT])
     current_system_prompt = history[0] if (history and history[0].get("role") == "system") else SYSTEM_PROMPT
     session["messages"] = [current_system_prompt]
+    session.pop("last_generated_image", None)
+    session.pop("last_image_prompt", None)
+    session.pop("last_generated_images", None)
     return jsonify({"status": "cleared"})
 
 
@@ -295,6 +530,15 @@ def save_message():
         history = session.get("messages", [SYSTEM_PROMPT])
         history.append({"role": role, "content": content})
         session["messages"] = history
+    gen_imgs = request.json.get("generated_images")
+    if isinstance(gen_imgs, list) and gen_imgs:
+        fnames = [os.path.basename(str(u)) for u in gen_imgs if u][-7:]
+        if fnames:
+            session["last_generated_images"] = fnames
+            session["last_generated_image"] = fnames[-1]
+    last_p = request.json.get("last_image_prompt")
+    if last_p:
+        session["last_image_prompt"] = str(last_p)
     return jsonify({"status": "saved"})
 
 
@@ -309,6 +553,17 @@ def restore_session():
     if not messages or messages[0].get("role") != "system":
         messages.insert(0, SYSTEM_PROMPT)
     session["messages"] = messages
+    last_img = request.json.get("last_generated_image")
+    last_prompt = request.json.get("last_image_prompt")
+    if last_img:
+        session["last_generated_image"] = os.path.basename(last_img)
+    else:
+        session.pop("last_generated_image", None)
+    if last_prompt:
+        session["last_image_prompt"] = str(last_prompt)
+    else:
+        session.pop("last_image_prompt", None)
+    session.pop("last_generated_images", None)
     return jsonify({"status": "restored", "count": len(messages)})
 
 
@@ -473,6 +728,212 @@ def transcribe():
         if temp_path and os.path.exists(temp_path):
             os.remove(temp_path)
         return jsonify({"error": str(e)}), 500
+
+
+# ---------------------------------------------------------
+# Media Generation Routes (Pollinations.ai & ACE-Step 1.5)
+# ---------------------------------------------------------
+_MEDIA_TRIGGER_RE = re.compile(
+    r"\b(image|images|picture|pictures|photo|photos|pic|pics|art|artwork|illustration|drawing|sketch|wallpaper|logo|poster|portrait|tasveer|"
+    r"video|videos|clip|animation|movie|music|song|songs|track|beat|melody|tune)\b"
+    r"|^/(image|img|video|vid|music|song|audio|tts)\b",
+    re.IGNORECASE,
+)
+
+_IMAGE_ACTION_FALLBACK_RE = re.compile(
+    r"\b(gen\w*|crea\w*|mak\w*|draw\w*|paint\w*|render\w*|design\w*|show|give|banao|bana)\b"
+    r".*\b(image|picture|photo|pic|art|artwork|illustration|drawing|sketch|wallpaper|logo|poster|portrait|tasveer)\b",
+    re.IGNORECASE,
+)
+
+
+_GREETING_ONLY_RE = re.compile(
+    r"^(hi|hello|hey|salam|assalam\w*|ok|okay|thanks|thank\s+you|bye|good\s*(morning|night|evening)|yes|no|hmm+)\W*$",
+    re.IGNORECASE,
+)
+
+_IMAGE_CONTEXT_FOLLOWUP_RE = re.compile(
+    r"\b(again|another|more|same|this|that|it|he|she|him|her|background|style|color|colour|wear|wearing|add|remove|change|replace|make|put|turn|convert|with|without|sunny|night|snow|rain|forest|park|anime|realistic|cartoon|3d|hd|4k|dubara|phir|ek\s+aur|aur\s+ek|banao|karo|dikhao|do)\b",
+    re.IGNORECASE,
+)
+
+
+@app.route("/detect-media-intent", methods=["POST"])
+def detect_media_intent():
+    """Context-aware detection of image, video, or music generation requests and visual edits."""
+    data = request.json if request.is_json else {}
+    text = (data.get("message") or "").strip()
+    if not text:
+        return jsonify({"media_type": None})
+
+    slash = re.match(r"^/(image|img|video|vid|music|song)\s+(.+)$", text, re.IGNORECASE | re.DOTALL)
+    if slash:
+        cmd = slash.group(1).lower()
+        clean_prompt = slash.group(2).strip()
+        if cmd in ("image", "img"):
+            return jsonify({"media_type": "image", "prompt": clean_prompt})
+        if cmd in ("video", "vid"):
+            return jsonify({"media_type": "unavailable", "unavailable_kind": "Video generation"})
+        return jsonify({"media_type": "unavailable", "unavailable_kind": "Music generation"})
+
+    if _GREETING_ONLY_RE.match(text):
+        return jsonify({"media_type": None})
+
+    last_img_prompt = (session.get("last_image_prompt") or data.get("last_image_prompt") or "").strip()
+    has_media_words = bool(_MEDIA_TRIGGER_RE.search(text))
+    has_ctx_followup = bool(last_img_prompt and _IMAGE_CONTEXT_FOLLOWUP_RE.search(text))
+
+    if not has_media_words and not has_ctx_followup:
+        return jsonify({"media_type": None})
+
+    if not GROQ_API_KEY:
+        if _IMAGE_ACTION_FALLBACK_RE.search(text):
+            return jsonify({"media_type": "image", "prompt": text})
+        return jsonify({"media_type": None})
+
+    # Gather last 6 non-system turns for conversational context
+    recent_msgs = [m for m in session.get("messages", []) if m.get("role") in ("user", "assistant")][-6:]
+    ctx_lines = []
+    for m in recent_msgs:
+        c = m.get("content", "")
+        if isinstance(c, str) and c.strip():
+            ctx_lines.append(f"{m['role'].upper()}: {c.strip()[:220]}")
+    ctx_block = "\n".join(ctx_lines) if ctx_lines else "None"
+
+    classifier_prompt = (
+        "You are an intent router for Axon AI. Decide whether the user's LATEST message wants to GENERATE/EDIT/RE-CREATE one or more images, video, or music using conversation context.\n"
+        "Return ONLY raw JSON with keys: media_type (\"image\", \"video\", \"music\", or null), prompts (array of 1 to 7 strings), and prompt (first string).\n\n"
+        "CRITICAL CONTEXT & MULTI-IMAGE RULES:\n"
+        "1. SINGLE OR MULTIPLE IMAGES (MAX 7):\n"
+        "   - If the user asks for N images (e.g. '3 images of a dog', 'create 5 images', 'teen tasveerein banao'), output an array of N distinct, detailed prompts in 'prompts' (capped at MAXIMUM 7 even if user asks for more!).\n"
+        "   - If they want variations of one subject (e.g. '3 images of a cute dog'), make N distinct creative angles/poses/styles of that subject.\n"
+        "   - If they specify DIFFERENT subjects in one message (e.g. 'make 3 images: a red car, a blue cat, and a sunset mountain'), put each distinct subject as its own item in 'prompts'.\n"
+        "2. CONTEXT CONTINUATION:\n"
+        "   - If there was a previously generated image in this chat and the user asks for a modification, variation, or continuation "
+        "(e.g. 'make it wearing sunglasses', '3 more like this', 'change background to night', 'ek aur banao', 'dubara'), "
+        "set media_type = \"image\" AND combine the previous subject + new instruction into each prompt in 'prompts'.\n"
+        "3. Handle typos ('genreat', 'creat', 'mak') and Roman Urdu ('banao', 'tasveer', 'teen', 'ek aur', 'dubara').\n"
+        "4. Set media_type = null if the user is asking a QUESTION ABOUT images ('explain these images', 'describe it', 'can you generate images?') or normal chat/coding.\n"
+        "5. Set media_type = \"video\" for video/animation, or \"music\" for song/music."
+    )
+
+    user_ctx_payload = (
+        f"Last generated image prompt: {last_img_prompt or 'None'}\n"
+        f"Recent conversation:\n{ctx_block}\n\n"
+        f"Latest user message: {text}"
+    )
+
+    try:
+        raw = call_fast_helper_llm([
+            {"role": "system", "content": classifier_prompt},
+            {"role": "user", "content": user_ctx_payload},
+        ], max_tokens=500, temperature=0.2)
+        raw = re.sub(r"^```json\s*", "", raw, flags=re.IGNORECASE)
+        raw = re.sub(r"^```\s*", "", raw)
+        raw = re.sub(r"\s*```$", "", raw).strip()
+        import json
+        parsed = json.loads(raw)
+        mtype = parsed.get("media_type")
+        if mtype == "image":
+            raw_prompts = parsed.get("prompts")
+            if isinstance(raw_prompts, list):
+                clean_prompts = [str(p).strip() for p in raw_prompts if str(p).strip()][:7]
+            else:
+                clean_prompts = []
+            if not clean_prompts:
+                single = (parsed.get("prompt") or text).strip()
+                clean_prompts = [single]
+            return jsonify({
+                "media_type": "image",
+                "prompts": clean_prompts,
+                "prompt": clean_prompts[0],
+            })
+        if mtype == "video":
+            return jsonify({"media_type": "unavailable", "unavailable_kind": "Video generation"})
+        if mtype == "music":
+            return jsonify({"media_type": "unavailable", "unavailable_kind": "Music generation"})
+    except Exception as e:
+        print("Media intent detection error:", e)
+        if _IMAGE_ACTION_FALLBACK_RE.search(text) and "?" not in text:
+            merged = f"{last_img_prompt}, {text}" if last_img_prompt else text
+            return jsonify({"media_type": "image", "prompts": [merged], "prompt": merged})
+
+    return jsonify({"media_type": None})
+
+
+@app.route("/generate-image", methods=["POST"])
+def generate_image_route():
+    data = request.json or {}
+    prompt = (data.get("prompt") or "").strip()
+    model = (data.get("model") or "flux").strip()
+    batch_reset = bool(data.get("batch_reset", True))
+    try:
+        result = media_service.generate_image(prompt, model=model)
+        if result.get("url"):
+            fname = os.path.basename(result["url"])
+            session["last_generated_image"] = fname
+            session["last_image_prompt"] = prompt
+            if batch_reset:
+                session["last_generated_images"] = [fname]
+            else:
+                lst = list(session.get("last_generated_images") or [])
+                lst.append(fname)
+                session["last_generated_images"] = lst[-7:]
+        return jsonify({"url": result["url"], "prompt": prompt})
+    except Exception as e:
+        return jsonify({"error": "Image generation is currently unavailable from the server side."}), 500
+
+
+@app.route("/generate-video", methods=["POST"])
+def generate_video_route():
+    data = request.json or {}
+    prompt = (data.get("prompt") or "").strip()
+    model = (data.get("model") or "wan-fast").strip()
+    duration = int(data.get("duration") or 5)
+    try:
+        result = media_service.generate_video(prompt, model=model, duration=duration)
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/generate-audio", methods=["POST"])
+def generate_audio_route():
+    data = request.json or {}
+    prompt = (data.get("prompt") or "").strip()
+    voice = (data.get("voice") or "nova").strip()
+    try:
+        result = media_service.generate_audio(prompt, voice=voice)
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/generate-music", methods=["POST"])
+def generate_music_route():
+    data = request.json or {}
+    prompt = (data.get("prompt") or "").strip()
+    lyrics = (data.get("lyrics") or "").strip()
+    duration = data.get("duration")
+    try:
+        result = media_service.submit_music_task(prompt, lyrics=lyrics, duration=duration)
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/music-status/<task_id>", methods=["GET"])
+def music_status_route(task_id):
+    try:
+        result = media_service.query_music_task(task_id)
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"status": "failed", "error": str(e)}), 500
+
+
+@app.route("/generated/<path:filename>", methods=["GET"])
+def serve_generated_media(filename):
+    return send_from_directory(media_service.GENERATED_DIR, filename)
 
 
 if __name__ == "__main__":
