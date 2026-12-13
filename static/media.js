@@ -99,8 +99,7 @@ function renderFinishedImageIntoSlot(slotEl, url, isMulti = false) {
          title="Download PNG"
          aria-label="Download PNG"
          class="axon-top-dl-btn">
-        <span class="material-symbols-outlined text-[15px]">download</span>
-        <span>PNG</span>
+        <span class="material-symbols-outlined text-[17px]">download</span>
       </a>
     </div>
   `;
@@ -129,9 +128,9 @@ function attachActionBarDownloadBtn(wrapper, urls) {
 
   const dlBtn = document.createElement("button");
   dlBtn.type = "button";
-  dlBtn.className = "axon-action-dl-btn flex items-center justify-center gap-0.5 px-1.5 py-1 rounded hover:bg-surface-variant dark:hover:bg-surface-container-high text-on-surface-variant dark-text-muted hover:text-primary transition-colors text-[11px] font-semibold";
+  dlBtn.className = "axon-action-dl-btn flex items-center justify-center p-1 rounded hover:bg-surface-variant dark:hover:bg-surface-container-high text-on-surface-variant dark-text-muted hover:text-primary transition-colors";
   dlBtn.title = urls.length > 1 ? `Download ${urls.length} PNG images` : "Download PNG";
-  dlBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">download</span><span>PNG</span>';
+  dlBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">download</span>';
   dlBtn.onclick = () => {
     urls.forEach((u, idx) => {
       setTimeout(() => {
