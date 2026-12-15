@@ -600,7 +600,7 @@ def call_fast_helper_llm(messages, max_tokens=600, temperature=0.3):
         model="qwen/qwen3.8-27b",
         messages=messages,
         temperature=temperature,
-        max_tokens=500
+        max_tokens=max(500, min(1400, max_tokens))
     )
     content = res.choices[0].message.content or ""
     clean = re.sub(r'<think>[\s\S]*?<\/think>', '', content).strip()
@@ -823,7 +823,7 @@ def _classify_intent_with_gemini(classifier_prompt, user_ctx_payload):
     payload = {
         "systemInstruction": {"parts": [{"text": classifier_prompt}]},
         "contents": [{"role": "user", "parts": [{"text": user_ctx_payload}]}],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 400},
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 1200},
     }
     req = urllib.request.Request(
         url,
@@ -898,7 +898,7 @@ def detect_media_intent():
         "set media_type = \"image\" AND build complete self-contained prompt(s) using the Last generated image prompt / recent conversation!\n"
         "   - If they previously generated N images (e.g. 3 images) and say 'create the images again', generate 3 variations of the same subject (or the same count up to 10).\n"
         "2. SINGLE OR MULTIPLE IMAGES (MAX 7):\n"
-        "   - If the user asks for N images (e.g. '3 images of a dog', 'teen tasveerein'), output N distinct prompts in 'prompts' (capped at MAXIMUM 10!).\n"
+        "   - If the user asks for N images (e.g. '3 images of a dog', '10 images of space', 'teen tasveerein'), output N concise prompts (6-14 words each) in 'prompts' (capped at MAXIMUM 10!).\n"
         "   - If they specify DIFFERENT subjects in one message, put each subject as its own item in 'prompts'.\n"
         "3. Handle typos ('genreat', 'creat', 'mak', 'imags') and Roman Urdu ('banao', 'tasveer', 'teen', 'ek aur', 'dubara').\n"
         "4. Set media_type = null ONLY if the user is asking a QUESTION ABOUT images ('explain these images', 'describe it', 'can you generate images?') or normal chat/coding.\n"
@@ -917,7 +917,7 @@ def detect_media_intent():
             raw = call_fast_helper_llm([
                 {"role": "system", "content": classifier_prompt},
                 {"role": "user", "content": user_ctx_payload},
-            ], max_tokens=500, temperature=0.2)
+            ], max_tokens=1400, temperature=0.2)
         except Exception as e:
             print("Groq intent classifier fallback -> Gemini:", e)
 
@@ -933,7 +933,19 @@ def detect_media_intent():
             raw = re.sub(r"^```\s*", "", raw)
             raw = re.sub(r"\s*```$", "", raw).strip()
             import json
-            parsed = json.loads(raw)
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                # Recover complete prompt strings if JSON was truncated near token limit
+                if '"media_type"' in raw and '"image"' in raw and '"prompts"' in raw:
+                    arr_part = raw.split('"prompts"', 1)[1]
+                    recovered = [s.strip() for s in re.findall(r'"([^"\\]{3,})"', arr_part)][:10]
+                    if recovered:
+                        parsed = {"media_type": "image", "prompts": recovered, "prompt": recovered[0]}
+                    else:
+                        raise
+                else:
+                    raise
             mtype = parsed.get("media_type")
             if mtype == "image":
                 raw_prompts = parsed.get("prompts")
@@ -960,7 +972,10 @@ def detect_media_intent():
     if "?" not in text:
         if _IMAGE_ACTION_FALLBACK_RE.search(text):
             merged = last_img_prompt if (last_img_prompt and re.search(r"\b(again|same|dubara|phir)\b", text, re.I)) else (f"{last_img_prompt}, {text}" if last_img_prompt and len(text.split()) <= 5 else text)
-            return jsonify({"media_type": "image", "prompts": [merged], "prompt": merged})
+            cnt_m = re.search(r"\b([1-9]|1[0-9]|20)\b", text)
+            n_imgs = min(10, int(cnt_m.group(1))) if cnt_m else 1
+            prompts_out = [merged] if n_imgs == 1 else [f"{merged}, variation {i + 1}" for i in range(n_imgs)]
+            return jsonify({"media_type": "image", "prompts": prompts_out, "prompt": prompts_out[0]})
         if last_img_prompt and re.search(r"\b(again|another|one more|dubara|ek aur)\b", text, re.I):
             return jsonify({"media_type": "image", "prompts": [last_img_prompt], "prompt": last_img_prompt})
 
