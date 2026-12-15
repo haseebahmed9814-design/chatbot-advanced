@@ -1385,7 +1385,7 @@ async function sendMessage() {
   removeImage(); // Clear image after sending
 
   if (!currentChatId) {
-    startNewHistoryEntry(text || "Image Upload");
+    await startNewHistoryEntry(text || "Image Upload");
   }
 
   addTypingIndicator();
@@ -1399,10 +1399,30 @@ async function sendMessage() {
       if (handledMedia) return;
     }
     const doWebSearch = typeof isWebSearchActive === 'function' ? isWebSearchActive() : false;
+    let fallbackImages = [];
+    if (!base64Img && /\b(image|picture|photo|pic|art|drawing|explain|describe|analy[sz]e|detail|color|colors|looks?|see|inside|generated|created|this|that|it)\b/i.test(text)) {
+      for (let i = currentMessages.length - 1; i >= 0; i--) {
+        const m = currentMessages[i];
+        if (m && m.role !== "user") {
+          const imgs = (Array.isArray(m.images) && m.images.length) ? m.images : (m.image ? [m.image] : []);
+          const dataImgs = imgs.filter(u => typeof u === "string" && u.startsWith("data:image/"));
+          if (dataImgs.length) {
+            fallbackImages = dataImgs.slice(-7);
+            break;
+          }
+        }
+      }
+    }
     const res = await fetch("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, image: base64Img, model: currentModel, web_search: doWebSearch }),
+      body: JSON.stringify({
+        message: text,
+        image: base64Img,
+        model: currentModel,
+        web_search: doWebSearch,
+        fallback_images: fallbackImages
+      }),
       signal: activeController.signal
     });
     removeTypingIndicator();

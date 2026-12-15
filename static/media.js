@@ -1,5 +1,5 @@
 // ---------------------------------------------------------
-// Axon AI Creative Media Handler (Context-Aware + Batch up to 7)
+// Axon AI Creative Media Handler (Persistent IndexedDB + Batch up to 7)
 // ---------------------------------------------------------
 
 function escapeMediaHtml(str) {
@@ -19,22 +19,92 @@ function _scrollChatToMedia() {
   }
 }
 
+function _triggerBlobDownload(blob, filename) {
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  a.download = filename || "axon-ai-image.png";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+}
+
+async function downloadImageAsPng(src, filename = "axon-ai-image.png") {
+  if (!src) return;
+  try {
+    // Convert any image source (data URL or live /generated/*.png) into a guaranteed PNG Blob
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = src;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth || img.width || 1024;
+    canvas.height = img.naturalHeight || img.height || 1024;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0);
+    const pngBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (pngBlob) {
+      _triggerBlobDownload(pngBlob, filename);
+      return;
+    }
+  } catch (err) {
+    console.warn("Canvas PNG conversion fallback:", err);
+  }
+
+  // Fallback direct download
+  const a = document.createElement("a");
+  a.href = src;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function _openImageInNewTab(src) {
+  if (!src) return;
+  if (src.startsWith("data:")) {
+    try {
+      const parts = src.split(",");
+      const mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/png";
+      const bin = atob(parts[1]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const blob = new Blob([arr], { type: mime });
+      const blobUrl = URL.createObjectURL(blob);
+      window.open(blobUrl, "_blank", "noopener");
+      return;
+    } catch (_) {}
+  }
+  window.open(src, "_blank", "noopener");
+}
+
 function openImageLightbox(url) {
   const modal = document.getElementById("axon-image-lightbox");
   const img = document.getElementById("axon-lightbox-img");
   const dlBtn = document.getElementById("axon-lightbox-download");
   const tabBtn = document.getElementById("axon-lightbox-open-tab");
   if (!modal || !img) {
-    window.open(url, "_blank", "noopener");
+    _openImageInNewTab(url);
     return;
   }
   img.src = url;
   if (dlBtn) {
-    dlBtn.href = url;
-    dlBtn.setAttribute("download", "axon-ai-image.png");
+    dlBtn.href = "#";
+    dlBtn.onclick = (e) => {
+      e.preventDefault();
+      downloadImageAsPng(url, "axon-ai-image.png");
+    };
   }
   if (tabBtn) {
-    tabBtn.href = url;
+    tabBtn.href = "#";
+    tabBtn.onclick = (e) => {
+      e.preventDefault();
+      _openImageInNewTab(url);
+    };
   }
   modal.classList.remove("hidden");
   document.body.style.overflow = "hidden";
@@ -88,20 +158,31 @@ function renderFinishedImageIntoSlot(slotEl, url, isMulti = false) {
   slotEl.classList.remove("is-loading", "axon-media-card");
   slotEl.classList.add("axon-image-clean");
   const imgBoxH = isMulti ? "h-[195px]" : "h-[240px]";
-  slotEl.innerHTML = `
-    <div class="relative group w-full ${imgBoxH} rounded-2xl overflow-hidden shadow-md">
-      <img src="${url}" alt="Generated image"
-           onclick="openImageLightbox('${url}')"
-           class="w-full h-full object-cover cursor-zoom-in block transition-transform duration-200 group-hover:scale-[1.02]" />
-      <a href="${url}" download="axon-ai-image.png"
-         onclick="event.stopPropagation()"
-         title="Download PNG"
-         aria-label="Download PNG"
-         class="axon-top-dl-btn">
-        <span class="material-symbols-outlined text-[17px]">download</span>
-      </a>
-    </div>
-  `;
+
+  const box = document.createElement("div");
+  box.className = `relative group w-full ${imgBoxH} rounded-2xl overflow-hidden shadow-md`;
+
+  const img = document.createElement("img");
+  img.src = url;
+  img.alt = "Generated image";
+  img.className = "w-full h-full object-cover cursor-zoom-in block transition-transform duration-200 group-hover:scale-[1.02]";
+  img.addEventListener("click", () => openImageLightbox(url));
+
+  const dlBtn = document.createElement("button");
+  dlBtn.type = "button";
+  dlBtn.title = "Download PNG";
+  dlBtn.setAttribute("aria-label", "Download PNG");
+  dlBtn.className = "axon-top-dl-btn";
+  dlBtn.innerHTML = '<span class="material-symbols-outlined text-[17px]">download</span>';
+  dlBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    downloadImageAsPng(url, "axon-ai-image.png");
+  });
+
+  box.appendChild(img);
+  box.appendChild(dlBtn);
+  slotEl.innerHTML = "";
+  slotEl.appendChild(box);
 }
 
 function renderFinishedImageCard(contentDiv, urlOrUrls) {
@@ -133,13 +214,8 @@ function attachActionBarDownloadBtn(wrapper, urls) {
   dlBtn.onclick = () => {
     urls.forEach((u, idx) => {
       setTimeout(() => {
-        const a = document.createElement("a");
-        a.href = u;
-        a.download = urls.length > 1 ? `axon-ai-image-${idx + 1}.png` : "axon-ai-image.png";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      }, idx * 180);
+        downloadImageAsPng(u, urls.length > 1 ? `axon-ai-image-${idx + 1}.png` : "axon-ai-image.png");
+      }, idx * 200);
     });
   };
 
@@ -191,8 +267,11 @@ async function _requestSingleImage(prompt, signal) {
         signal,
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.url) {
-        return data.url;
+      if (res.ok && (data.data_url || data.url)) {
+        return {
+          url: data.url || data.data_url,
+          persistentSrc: data.data_url || data.url,
+        };
       }
       if (attempt === 1) {
         throw new Error(data.error || "Image generation is currently unavailable from the server side.");
@@ -215,15 +294,16 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal, existin
   const wrapper = existingWrapper || addBubble("bot", "");
   const slots = renderBatchLoadingCards(wrapper, prompts.length);
   const isMulti = prompts.length > 1;
-  const generatedUrls = new Array(prompts.length).fill(null);
+  const generatedResults = new Array(prompts.length).fill(null);
 
   await Promise.allSettled(
     prompts.map(async (p, idx) => {
       try {
-        const url = await _requestSingleImage(p, signal);
-        generatedUrls[idx] = url;
+        const resObj = await _requestSingleImage(p, signal);
+        generatedResults[idx] = resObj;
         if (slots[idx]) {
-          renderFinishedImageIntoSlot(slots[idx], url, isMulti);
+          // Use persistentSrc (data_url) so image never breaks even if server restarts
+          renderFinishedImageIntoSlot(slots[idx], resObj.persistentSrc, isMulti);
         }
       } catch (err) {
         const msg =
@@ -235,13 +315,15 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal, existin
     })
   );
 
-  const validUrls = generatedUrls.filter(Boolean);
-  if (validUrls.length === 0) return;
+  const validResults = generatedResults.filter(Boolean);
+  if (validResults.length === 0) return;
 
-  attachActionBarDownloadBtn(wrapper, validUrls);
+  const persistentSrcs = validResults.map((r) => r.persistentSrc);
+  const serverUrls = validResults.map((r) => r.url);
+
+  attachActionBarDownloadBtn(wrapper, persistentSrcs);
 
   const combinedPrompt = prompts.join(" | ");
-  // Store internal context summary (avoid phrases that trick chat models into mimicking text-only image claims)
   const summaryText = `[Image generated and displayed to user for prompt: "${combinedPrompt}"]`;
   wrapper.dataset.fullText = summaryText;
 
@@ -258,29 +340,29 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal, existin
     body: JSON.stringify({
       role: "assistant",
       content: summaryText,
-      generated_images: validUrls,
+      generated_images: serverUrls,
       last_image_prompt: prompts[prompts.length - 1],
     }),
   });
 
+  // Persist permanent data URLs inside IndexedDB so history survives app close & server restarts
   currentMessages.push({
     role: "assistant",
     content: summaryText,
-    image: validUrls[0],
-    images: validUrls,
+    image: persistentSrcs[0],
+    images: persistentSrcs,
     imagePrompt: prompts[prompts.length - 1],
   });
-  saveCurrentChat();
+  await saveCurrentChat();
 
   if (typeof fetchAndDisplaySuggestions === "function") {
-    fetchAndDisplaySuggestions(wrapper, `Generated ${validUrls.length} image(s) showing: ${combinedPrompt}`);
+    fetchAndDisplaySuggestions(wrapper, `Generated ${validResults.length} image(s) showing: ${combinedPrompt}`);
   }
 }
 
 async function handleStreamedImageDirective(wrapper, rawUserText, fullReply, signal) {
   if (!fullReply) return false;
 
-  // Match [[GENERATE_IMAGES: [...]]] or [[GENERATE_IMAGE: ...]]
   const multiMatch = fullReply.match(/\[\[GENERATE_IMAGES:\s*(\[[\s\S]*?\])\s*\]\]/i);
   if (multiMatch) {
     try {
@@ -345,7 +427,7 @@ async function detectAndHandleMedia(text, currentModelId, signal) {
         body: JSON.stringify({ role: "assistant", content: msg }),
       });
       currentMessages.push({ role: "assistant", content: msg });
-      saveCurrentChat();
+      await saveCurrentChat();
       return true;
     }
   } catch (e) {

@@ -70,9 +70,11 @@ def search_web_ddg(query, max_results=4):
 
 
 def _load_generated_image_data_url(filename):
-    """Load and compress a generated image from generated_media/ for vision analysis."""
+    """Load and compress a generated image from generated_media/ (or pass through a data URL) for vision analysis."""
     if not filename:
         return None
+    if isinstance(filename, str) and filename.startswith("data:image/"):
+        return filename
     safe_name = os.path.basename(filename)
     filepath = os.path.join(media_service.GENERATED_DIR, safe_name)
     if not os.path.exists(filepath):
@@ -407,6 +409,7 @@ def chat():
 
     active_model_for_chat = requested_model
 
+    fallback_images = request.json.get("fallback_images") if request.is_json else None
     extra_gen_images = []
     if not image_data and _IMAGE_FOLLOWUP_RE.search(user_message):
         gen_list = session.get("last_generated_images") or []
@@ -416,6 +419,11 @@ def chat():
             durl = _load_generated_image_data_url(fname)
             if durl:
                 extra_gen_images.append(durl)
+        # If disk cache was cleared (e.g. Render spin-down), use persistent IndexedDB fallback_images
+        if not extra_gen_images and isinstance(fallback_images, list):
+            for fimg in fallback_images[-7:]:
+                if isinstance(fimg, str) and fimg.startswith("data:image/"):
+                    extra_gen_images.append(fimg)
         if extra_gen_images:
             image_data = extra_gen_images[0]
 
@@ -935,7 +943,7 @@ def generate_image_route():
                 lst = list(session.get("last_generated_images") or [])
                 lst.append(fname)
                 session["last_generated_images"] = lst[-7:]
-        return jsonify({"url": result["url"], "prompt": prompt})
+        return jsonify({"url": result["url"], "data_url": result.get("data_url", ""), "prompt": prompt})
     except Exception as e:
         return jsonify({"error": "Image generation is currently unavailable from the server side."}), 500
 

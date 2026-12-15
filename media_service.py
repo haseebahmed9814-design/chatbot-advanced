@@ -90,18 +90,30 @@ def _download_image_as_png(url, headers=None, timeout=90, prefix="img"):
 
             filename = f"{prefix}_{uuid.uuid4().hex[:12]}.png"
             filepath = os.path.join(GENERATED_DIR, filename)
+            data_url = ""
             try:
                 import io
+                import base64
                 from PIL import Image
                 with Image.open(io.BytesIO(data)) as im:
                     if im.mode not in ("RGB", "RGBA"):
                         im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
                     im.save(filepath, format="PNG")
+
+                    # Create a compact high-quality JPEG data_url for permanent IndexedDB storage (mobile & laptop)
+                    thumb = im.convert("RGB")
+                    thumb.thumbnail((1024, 1024))
+                    buf = io.BytesIO()
+                    thumb.save(buf, format="JPEG", quality=90, optimize=True)
+                    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                    data_url = f"data:image/jpeg;base64,{b64}"
             except Exception:
-                # Fallback: save raw bytes if PIL conversion fails
                 with open(filepath, "wb") as f:
                     f.write(data)
-            return filename, f"/generated/{filename}"
+                import base64
+                b64 = base64.b64encode(data).decode("ascii")
+                data_url = f"data:image/png;base64,{b64}"
+            return filename, f"/generated/{filename}", data_url
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", errors="ignore")
         raise RuntimeError(f"HTTP {e.code}: {body[:300] or e.reason}")
@@ -127,8 +139,8 @@ def generate_image(prompt, model="flux"):
         seed = random.randint(1, 2147483647)
         url = f"https://gen.pollinations.ai/image/{encoded}?model={urllib.parse.quote(m)}&seed={seed}&nologo=true&enhance=true"
         try:
-            _, local_url = _download_image_as_png(url, headers=headers, timeout=90, prefix="img")
-            return {"url": local_url, "model": m, "provider": "Pollinations.ai"}
+            _, local_url, data_url = _download_image_as_png(url, headers=headers, timeout=90, prefix="img")
+            return {"url": local_url, "data_url": data_url, "model": m, "provider": "Pollinations.ai"}
         except Exception as e:
             last_err = e
     raise RuntimeError(f"Image generation failed: {last_err}")
