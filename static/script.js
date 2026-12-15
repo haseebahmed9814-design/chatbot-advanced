@@ -1653,15 +1653,15 @@ async function renderHistory() {
     };
 
     const dropdownMenu = document.createElement("div");
-    dropdownMenu.className = "history-dropdown-menu hidden absolute top-full right-0 mt-1 w-36 bg-surface dark-surface-highest rounded-xl shadow-lg border border-outline-variant dark-border py-xs z-50";
+    dropdownMenu.className = "history-dropdown-menu hidden absolute top-full right-0 mt-1 w-36 bg-surface dark-surface-highest rounded-lg shadow-lg border border-outline-variant dark-border p-1 overflow-hidden z-50";
     dropdownMenu.innerHTML = `
-      <button onclick="pinChat('${chat.id}')" class="w-full flex items-center gap-sm px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors">
+      <button onclick="pinChat('${chat.id}')" class="w-full flex items-center gap-sm px-2.5 py-1.5 rounded hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors">
         <span class="material-symbols-outlined text-[16px]">${chat.pinned ? 'keep_off' : 'keep'}</span> ${chat.pinned ? 'Unpin' : 'Pin'} Chat
       </button>
-      <button onclick="renameChat('${chat.id}')" class="w-full flex items-center gap-sm px-md py-sm hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors">
+      <button onclick="renameChat('${chat.id}')" class="w-full flex items-center gap-sm px-2.5 py-1.5 rounded hover:bg-surface-container-high dark-hover text-sm text-on-surface dark-text transition-colors">
         <span class="material-symbols-outlined text-[16px]">edit</span> Rename
       </button>
-      <button onclick="deleteChat('${chat.id}')" class="w-full flex items-center gap-sm px-md py-sm hover:bg-red-50 dark:hover:bg-red-950/40 text-sm text-red-500 transition-colors">
+      <button onclick="deleteChat('${chat.id}')" class="w-full flex items-center gap-sm px-2.5 py-1.5 rounded hover:bg-red-50 dark:hover:bg-red-950/40 text-sm text-red-500 transition-colors">
         <span class="material-symbols-outlined text-[16px]">delete</span> Delete
       </button>
     `;
