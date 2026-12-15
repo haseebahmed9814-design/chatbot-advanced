@@ -1,5 +1,5 @@
 // ---------------------------------------------------------
-// Axon AI Creative Media Handler (Persistent IndexedDB + Batch up to 7)
+// Axon AI Creative Media Handler (Persistent IndexedDB + Batch up to 10)
 // ---------------------------------------------------------
 
 function escapeMediaHtml(str) {
@@ -82,6 +82,15 @@ async function downloadImageNative(src, baseName = "axon-ai-image") {
   a.remove();
 }
 
+function downloadAllImagesNative(urls) {
+  if (!Array.isArray(urls) || urls.length === 0) return;
+  urls.forEach((u, idx) => {
+    setTimeout(() => {
+      downloadImageNative(u, urls.length > 1 ? `axon-ai-image-${idx + 1}` : "axon-ai-image");
+    }, idx * 220);
+  });
+}
+
 function _openImageInNewTab(src) {
   if (!src) return;
   if (src.startsWith("data:")) {
@@ -144,6 +153,26 @@ document.addEventListener("keydown", (e) => {
     }
   }
 });
+
+function appendDownloadAllCard(rowEl, urls) {
+  if (!rowEl || !Array.isArray(urls) || urls.length < 2) return;
+  const existing = rowEl.querySelector(".axon-download-all-slot");
+  if (existing) existing.remove();
+
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = "axon-download-all-slot axon-media-card flex flex-col items-center justify-center gap-2 h-[195px] rounded-2xl cursor-pointer hover:opacity-95 active:scale-[0.98] transition-all text-center px-3";
+  card.title = `Download all ${urls.length} images`;
+  card.innerHTML = `
+    <div class="w-11 h-11 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-md">
+      <span class="material-symbols-outlined text-[22px]">download_for_offline</span>
+    </div>
+    <div class="text-xs font-bold text-primary dark:text-purple-200 leading-tight">Download All</div>
+    <div class="text-[11px] text-on-surface-variant dark-text-muted">${urls.length} images</div>
+  `;
+  card.addEventListener("click", () => downloadAllImagesNative(urls));
+  rowEl.appendChild(card);
+}
 
 function renderBatchLoadingCards(wrapper, count) {
   const contentDiv = wrapper.querySelector(".msg-content");
@@ -215,8 +244,12 @@ function renderFinishedImageCard(contentDiv, urlOrUrls) {
   html += `</div>`;
   contentDiv.innerHTML = html;
 
+  const rowEl = contentDiv.querySelector(".axon-media-row");
   const slots = Array.from(contentDiv.querySelectorAll(".axon-media-slot"));
   slots.forEach((slot, idx) => renderFinishedImageIntoSlot(slot, urls[idx], isMulti));
+  if (isMulti && rowEl) {
+    appendDownloadAllCard(rowEl, urls);
+  }
 }
 
 function attachActionBarDownloadBtn(wrapper, urls) {
@@ -227,15 +260,9 @@ function attachActionBarDownloadBtn(wrapper, urls) {
   const dlBtn = document.createElement("button");
   dlBtn.type = "button";
   dlBtn.className = "axon-action-dl-btn flex items-center justify-center p-1 rounded hover:bg-surface-variant dark:hover:bg-surface-container-high text-on-surface-variant dark-text-muted hover:text-primary transition-colors";
-  dlBtn.title = urls.length > 1 ? `Download ${urls.length} images` : "Download image";
+  dlBtn.title = urls.length > 1 ? `Download all ${urls.length} images` : "Download image";
   dlBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">download</span>';
-  dlBtn.onclick = () => {
-    urls.forEach((u, idx) => {
-      setTimeout(() => {
-        downloadImageNative(u, urls.length > 1 ? `axon-ai-image-${idx + 1}` : "axon-ai-image");
-      }, idx * 200);
-    });
-  };
+  dlBtn.onclick = () => downloadAllImagesNative(urls);
 
   const regenBtn = actionRow.querySelector(".regenerate-btn");
   if (regenBtn) {
@@ -274,8 +301,11 @@ function _getRecentHistoryForRouter() {
   }));
 }
 
-async function _requestSingleImage(prompt, signal) {
-  for (let attempt = 0; attempt < 2; attempt++) {
+async function _requestSingleImage(prompt, signal, staggerMs = 0) {
+  if (staggerMs > 0) {
+    await new Promise((r) => setTimeout(r, staggerMs));
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
     if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
     try {
       const res = await fetch("/generate-image", {
@@ -291,13 +321,13 @@ async function _requestSingleImage(prompt, signal) {
           persistentSrc: data.data_url || data.url,
         };
       }
-      if (attempt === 1) {
+      if (attempt === 2) {
         throw new Error(data.error || "Image generation is currently unavailable from the server side.");
       }
     } catch (err) {
-      if (err.name === "AbortError" || attempt === 1) throw err;
+      if (err.name === "AbortError" || attempt === 2) throw err;
     }
-    await new Promise((r) => setTimeout(r, 700));
+    await new Promise((r) => setTimeout(r, 800 + attempt * 400));
   }
 }
 
@@ -305,7 +335,7 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal, existin
   const prompts = (Array.isArray(promptsList) ? promptsList : [promptsList])
     .map((p) => String(p || "").trim())
     .filter(Boolean)
-    .slice(0, 7);
+    .slice(0, 10);
 
   if (prompts.length === 0) return;
 
@@ -317,10 +347,9 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal, existin
   await Promise.allSettled(
     prompts.map(async (p, idx) => {
       try {
-        const resObj = await _requestSingleImage(p, signal);
+        const resObj = await _requestSingleImage(p, signal, idx * 120);
         generatedResults[idx] = resObj;
         if (slots[idx]) {
-          // Use persistentSrc (data_url) so image never breaks even if server restarts
           renderFinishedImageIntoSlot(slots[idx], resObj.persistentSrc, isMulti);
         }
       } catch (err) {
@@ -339,6 +368,10 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal, existin
   const persistentSrcs = validResults.map((r) => r.persistentSrc);
   const serverUrls = validResults.map((r) => r.url);
 
+  if (validResults.length >= 2) {
+    const rowEl = wrapper.querySelector(".axon-media-row");
+    if (rowEl) appendDownloadAllCard(rowEl, persistentSrcs);
+  }
   attachActionBarDownloadBtn(wrapper, persistentSrcs);
 
   const combinedPrompt = prompts.join(" | ");
@@ -363,7 +396,6 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal, existin
     }),
   });
 
-  // Persist permanent data URLs inside IndexedDB so history survives app close & server restarts
   currentMessages.push({
     role: "assistant",
     content: summaryText,

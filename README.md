@@ -7,7 +7,7 @@
 
 ## 🌟 Overview
 
-**Axon AI v2.0** is a high-performance, multi-modal conversational AI web application powered by **Flask**, **Google Gemini**, **Groq LPU Hardware Acceleration**, and modern **Vanilla JavaScript**. It delivers near-instantaneous token streaming, intelligent Google Gemini & Groq model switching, context-aware image generation (single or parallel batches up to 7 images), backend Gemini Vision analysis, real-time live web search, Antigravity-style inline live voice dictation, client-side memory persistence, and a mobile-first glassmorphic UI.
+**Axon AI v2.0** is a high-performance, multi-modal conversational AI web application powered by **Flask**, **Google Gemini**, **Groq LPU Hardware Acceleration**, and modern **Vanilla JavaScript**. It delivers near-instantaneous token streaming, intelligent Google Gemini & Groq model switching, context-aware image generation (single or parallel batches up to 10 images), backend Gemini Vision analysis, real-time live web search, Antigravity-style inline live voice dictation, client-side memory persistence, and a mobile-first glassmorphic UI.
 
 ---
 
@@ -29,14 +29,14 @@ Switch seamlessly between high-speed Groq LPU models and Google Gemini / Gemma m
 
 ### 2. 🎨 Context-Aware Batch Image Generation & Shimmer UI
 - **Natural Intent Routing**: Ask any chat model to create an image (including natural follow-ups like *"now make it wearing sunglasses"* or *"create 3 variations"*)—the context-aware router preserves your previous subject and triggers image generation automatically without switching models manually.
-- **Parallel Multi-Image Strip (Up to 7 Images)**: Request multiple variations or distinct scenes in a single prompt and Axon AI displays simultaneous purple light-flash shimmer boxes in a clean, horizontally scrollable row with zero layout jumping.
+- **Parallel Multi-Image Strip (Up to 10 Images)**: Request multiple variations or distinct scenes in a single prompt and Axon AI displays simultaneous purple light-flash shimmer boxes in a clean, horizontally scrollable row with zero layout jumping and a **Download All** action at the end.
 - **Backend Gemini Vision Routing**: Every uploaded image and follow-up question about generated images (even multi-image batches) is automatically routed to **Gemini Vision** on the backend so the assistant accurately sees and explains every visual detail.
 
 ---
 
 ### 3. 🎤 Inline Live Voice Typing & Dynamic Pitch Button
 - **Antigravity-Style Red Recording Button**: Clicking the microphone turns it into a crisp red circular button with **3 live dynamic vertical waveform bars** powered by the Web Audio `AnalyserNode`.
-- **Inline Editable Dictation**: Clears the placeholder immediately and streams live spoken words inline in light gray right inside the message box—letting you edit any word while speaking and converting everything to normal text on stop.
+- **Inline Editable Dictation**: Clears the placeholder immediately and streams live spoken words inline in light gray directly at your blinking cursor position—letting you edit anywhere while speaking and converting everything to normal text on stop.
 - **One-Click Direct Send & Whisper Fallback**: Pressing **Send** (or `Enter`) while still recording finalizes and submits immediately, with server-side **Whisper Large v3 Turbo** (`/transcribe`) fallback when needed.
 
 ---
@@ -182,7 +182,7 @@ This repository is pre-configured for automated deployment on **Render.com** via
 
 ### 7. 🚀 Axon AI v2.0 — Google Gemini Suite, Batch Image Grid & Live Inline Voice
 - **Google Gemini Integration & Sub-Menu**: Added nested Google model selector (`Auto Pick`, `Gemini 3 Flash`, `Flash-Lite` variants, `Gemma 4`), anti-hallucination grounding, memory sync parity, and automatic Gemini Vision routing for all uploaded and generated images.
-- **Context-Aware Multi-Image Generation**: Added typo-tolerant conversational intent detection, prompt continuation merging, and parallel shimmering generation strips (up to 7 images) with horizontal scroll and zero scroll-jumping.
+- **Context-Aware Multi-Image Generation**: Added typo-tolerant conversational intent detection, prompt continuation merging, and parallel shimmering generation strips (up to 10 images) with horizontal scroll and zero scroll-jumping.
 - **Inline Live Voice Dictation**: Upgraded voice input with an Antigravity-style red circular button housing 3 live voice-pitch bars, inline light-gray live dictation editable in place, `"Finalizing..."` indicator, and one-click direct send.
 - **Mobile UI Polish**: Fixed viewport-constrained dropdowns/sub-menus and horizontal media scrolling for small mobile screens.
 

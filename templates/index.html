@@ -468,6 +468,11 @@
     width: 240px;
     scroll-snap-align: start;
   }
+  .axon-media-row .axon-download-all-slot {
+    flex: 0 0 135px;
+    width: 135px;
+    scroll-snap-align: start;
+  }
   @media (min-width: 640px) {
     .axon-media-row .axon-media-slot {
       flex: 0 0 255px;
@@ -1154,7 +1159,7 @@
         </button>
 
         <!-- Microphone Button -->
-        <button id="mic-btn" onclick="toggleRecording()" class="p-1 text-black dark:text-white hover:bg-surface-variant dark-hover flex-shrink-0 flex items-center justify-center h-[36px] w-[36px] md:h-[40px] md:w-[40px] rounded-full transition-colors" aria-label="Voice input" title="Voice input">
+        <button id="mic-btn" onmousedown="event.preventDefault()" onclick="toggleRecording()" class="p-1 text-black dark:text-white hover:bg-surface-variant dark-hover flex-shrink-0 flex items-center justify-center h-[36px] w-[36px] md:h-[40px] md:w-[40px] rounded-full transition-colors" aria-label="Voice input" title="Voice input">
           <span class="material-symbols-outlined text-[18px] md:text-[20px]" id="mic-icon">mic</span>
         </button>
 
@@ -1174,8 +1179,8 @@
 <script src="{{ url_for('static', filename='tts.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='enhancer.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='websearch.js') }}?v=1"></script>
-<script src="{{ url_for('static', filename='media.js') }}?v=12"></script>
-<script src="{{ url_for('static', filename='script.js') }}?v=19"></script>
+<script src="{{ url_for('static', filename='media.js') }}?v=13"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v=20"></script>
 
 
 

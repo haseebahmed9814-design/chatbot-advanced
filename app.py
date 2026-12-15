@@ -415,13 +415,13 @@ def chat():
         gen_list = session.get("last_generated_images") or []
         if not gen_list and session.get("last_generated_image"):
             gen_list = [session.get("last_generated_image")]
-        for fname in gen_list[-7:]:
+        for fname in gen_list[-10:]:
             durl = _load_generated_image_data_url(fname)
             if durl:
                 extra_gen_images.append(durl)
         # If disk cache was cleared (e.g. Render spin-down), use persistent IndexedDB fallback_images
         if not extra_gen_images and isinstance(fallback_images, list):
-            for fimg in fallback_images[-7:]:
+            for fimg in fallback_images[-10:]:
                 if isinstance(fimg, str) and fimg.startswith("data:image/"):
                     extra_gen_images.append(fimg)
         if extra_gen_images:
@@ -543,7 +543,7 @@ def save_message():
         session["messages"] = history
     gen_imgs = request.json.get("generated_images")
     if isinstance(gen_imgs, list) and gen_imgs:
-        fnames = [os.path.basename(str(u)) for u in gen_imgs if u][-7:]
+        fnames = [os.path.basename(str(u)) for u in gen_imgs if u][-10:]
         if fnames:
             session["last_generated_images"] = fnames
             session["last_generated_image"] = fnames[-1]
@@ -702,6 +702,48 @@ def generate_suggestions():
         return jsonify({"suggestions": []})
 
 
+@app.route("/generate-title", methods=["POST"])
+def generate_title_route():
+    """Generate a concise, intelligent 2-5 word chat history title from the user's task prompt."""
+    data = request.json if request.is_json else {}
+    msg = (data.get("message") or "").strip()
+    if not msg:
+        return jsonify({"title": "New Chat"})
+
+    prompt = (
+        "Generate a very short, clear chat history title (2 to 5 words, max 35 characters) summarizing the user's specific task or topic.\n"
+        "STRICT RULES:\n"
+        "1. Output ONLY the title text itself—no quotes, no markdown, no trailing period, no explanations.\n"
+        "2. Use Title Case in the same language (or clear English/Roman Urdu).\n"
+        "3. Capture the specific task (e.g., 'Cute Cat Snow Images', 'Fix Flask CORS Error', 'Python CSV Sort Script')."
+    )
+
+    raw = ""
+    if GROQ_API_KEY:
+        try:
+            raw = call_fast_helper_llm([
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": msg[:400]},
+            ], max_tokens=40, temperature=0.2)
+        except Exception as e:
+            print("Groq title helper fallback:", e)
+
+    if not raw and GEMINI_API_KEY:
+        try:
+            raw = _classify_intent_with_gemini(prompt, msg[:400])
+        except Exception as e:
+            print("Gemini title helper error:", e)
+
+    if raw:
+        clean = raw.strip().strip('"'').splitlines()[0].strip()
+        clean = re.sub(r"[.!?]+$", "", clean).strip()
+        if clean:
+            return jsonify({"title": clean[:40]})
+
+    fallback = msg[:32].strip() + ("…" if len(msg) > 32 else "")
+    return jsonify({"title": fallback or "New Chat"})
+
+
 @app.route("/transcribe", methods=["POST"])
 
 
@@ -849,14 +891,14 @@ def detect_media_intent():
 
     classifier_prompt = (
         "You are an intent router for Axon AI. Decide whether the user's LATEST message wants to GENERATE, RE-CREATE, or MODIFY one or more images, video, or music using conversation context.\n"
-        "Return ONLY raw JSON with keys: media_type (\"image\", \"video\", \"music\", or null), prompts (array of 1 to 7 strings), and prompt (first string).\n\n"
+        "Return ONLY raw JSON with keys: media_type (\"image\", \"video\", \"music\", or null), prompts (array of 1 to 10 strings), and prompt (first string).\n\n"
         "CRITICAL CONTEXT & MULTI-IMAGE RULES:\n"
         "1. RE-CREATE / AGAIN / CONTINUE:\n"
         "   - If the user says things like 'create the images again', 'create again', 'generate again', 'make it again', 'one more', 'dubara banao', 'ek aur', or asks for a modification ('make it wearing sunglasses', 'in snow', 'without hat'), "
         "set media_type = \"image\" AND build complete self-contained prompt(s) using the Last generated image prompt / recent conversation!\n"
-        "   - If they previously generated N images (e.g. 3 images) and say 'create the images again', generate 3 variations of the same subject (or the same count up to 7).\n"
+        "   - If they previously generated N images (e.g. 3 images) and say 'create the images again', generate 3 variations of the same subject (or the same count up to 10).\n"
         "2. SINGLE OR MULTIPLE IMAGES (MAX 7):\n"
-        "   - If the user asks for N images (e.g. '3 images of a dog', 'teen tasveerein'), output N distinct prompts in 'prompts' (capped at MAXIMUM 7!).\n"
+        "   - If the user asks for N images (e.g. '3 images of a dog', 'teen tasveerein'), output N distinct prompts in 'prompts' (capped at MAXIMUM 10!).\n"
         "   - If they specify DIFFERENT subjects in one message, put each subject as its own item in 'prompts'.\n"
         "3. Handle typos ('genreat', 'creat', 'mak', 'imags') and Roman Urdu ('banao', 'tasveer', 'teen', 'ek aur', 'dubara').\n"
         "4. Set media_type = null ONLY if the user is asking a QUESTION ABOUT images ('explain these images', 'describe it', 'can you generate images?') or normal chat/coding.\n"
@@ -896,7 +938,7 @@ def detect_media_intent():
             if mtype == "image":
                 raw_prompts = parsed.get("prompts")
                 if isinstance(raw_prompts, list):
-                    clean_prompts = [str(p).strip() for p in raw_prompts if str(p).strip()][:7]
+                    clean_prompts = [str(p).strip() for p in raw_prompts if str(p).strip()][:10]
                 else:
                     clean_prompts = []
                 if not clean_prompts:
@@ -942,7 +984,7 @@ def generate_image_route():
             else:
                 lst = list(session.get("last_generated_images") or [])
                 lst.append(fname)
-                session["last_generated_images"] = lst[-7:]
+                session["last_generated_images"] = lst[-10:]
         return jsonify({"url": result["url"], "data_url": result.get("data_url", ""), "prompt": prompt})
     except Exception as e:
         return jsonify({"error": "Image generation is currently unavailable from the server side."}), 500

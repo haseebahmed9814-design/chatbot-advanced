@@ -763,10 +763,11 @@ let pitchAudioCtx = null;
 let pitchAnimFrame = null;
 let stopFinalizeResolver = null;
 
-// Inline mirror state
-let voiceSplitIndex = 0;        // chars before this index are pre-existing (normal color)
-let voiceCommittedText = "";    // committed text so far during recording
-let voiceInterimLength = 0;     // length of trailing interim text currently in textarea
+// Cursor-aware inline mirror state
+let voicePrefix = "";
+let voiceSuffix = "";
+let voiceDictatedCommitted = "";
+let voiceDictatedInterim = "";
 let isProgrammaticVoiceEdit = false;
 
 function _escapeVoiceHtml(str) {
@@ -783,26 +784,64 @@ function _joinInline(base, addition) {
   return /\s$/.test(base) ? base + clean : base + " " + clean;
 }
 
+function _buildVoicePieces(committed, interim) {
+  const rawLive = _joinInline(committed || "", interim || "");
+  if (!rawLive) {
+    return {
+      leftPart: voicePrefix,
+      livePart: "",
+      rightPart: voiceSuffix,
+      full: voicePrefix + voiceSuffix,
+      cursorPos: voicePrefix.length,
+    };
+  }
+  const leftSpacer = (voicePrefix && !/\s$/.test(voicePrefix)) ? " " : "";
+  const rightSpacer = (voiceSuffix && !/^\s/.test(voiceSuffix)) ? " " : "";
+  const leftPart = voicePrefix + leftSpacer;
+  const rightPart = rightSpacer + voiceSuffix;
+  const full = leftPart + rawLive + rightPart;
+  return {
+    leftPart,
+    livePart: rawLive,
+    rightPart,
+    full,
+    cursorPos: (leftPart + rawLive).length,
+  };
+}
+
 function _syncVoiceBackdrop() {
   const input = document.getElementById("user-input");
   const backdrop = document.getElementById("user-input-backdrop");
   if (!input || !backdrop || !isRecording) return;
 
-  const val = input.value || "";
-  if (voiceSplitIndex > val.length) {
-    voiceSplitIndex = val.length;
+  const pieces = _buildVoicePieces(voiceDictatedCommitted, voiceDictatedInterim);
+  const trail = (input.value || "").endsWith("\n") ? " " : "";
+  if (input.value === pieces.full) {
+    backdrop.innerHTML =
+      `<span class="voice-committed-span">${_escapeVoiceHtml(pieces.leftPart)}</span>` +
+      `<span class="voice-live-span">${_escapeVoiceHtml(pieces.livePart)}</span>` +
+      `<span class="voice-committed-span">${_escapeVoiceHtml(pieces.rightPart + trail)}</span>`;
+  } else {
+    // Fallback if user manually adjusted spacing
+    backdrop.innerHTML = `<span class="voice-committed-span">${_escapeVoiceHtml((input.value || "") + trail)}</span>`;
   }
-
-  const pre = val.slice(0, voiceSplitIndex);
-  const live = val.slice(voiceSplitIndex);
-  const trail = val.endsWith("\n") ? " " : "";
-  backdrop.innerHTML =
-    `<span class="voice-committed-span">${_escapeVoiceHtml(pre)}</span>` +
-    `<span class="voice-live-span">${_escapeVoiceHtml(live + trail)}</span>`;
   backdrop.scrollTop = input.scrollTop;
 }
 
-// Keep user's manual typing/edits intact while recording!
+function _reanchorVoiceAtCursor() {
+  const input = document.getElementById("user-input");
+  if (!input) return;
+  const val = input.value || "";
+  const pos = typeof input.selectionStart === "number" ? input.selectionStart : val.length;
+  const end = typeof input.selectionEnd === "number" ? input.selectionEnd : pos;
+  voicePrefix = val.slice(0, pos);
+  voiceSuffix = val.slice(end);
+  voiceDictatedCommitted = "";
+  voiceDictatedInterim = "";
+  _syncVoiceBackdrop();
+}
+
+// Keep user's manual typing/edits and cursor movement intact while recording!
 document.addEventListener("DOMContentLoaded", () => {
   const input = document.getElementById("user-input");
   const backdrop = document.getElementById("user-input-backdrop");
@@ -810,13 +849,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
   input.addEventListener("input", () => {
     if (!isRecording || isProgrammaticVoiceEdit) return;
-    // User manually edited text while speaking: commit current value so it's never overwritten
-    voiceCommittedText = input.value;
-    voiceInterimLength = 0;
-    if (voiceSplitIndex > input.value.length) {
-      voiceSplitIndex = input.value.length;
+    _reanchorVoiceAtCursor();
+  });
+
+  // If user taps or arrow-keys to a different cursor position while no interim phrase is mid-flight, anchor there
+  const handleCursorMove = () => {
+    if (!isRecording || isProgrammaticVoiceEdit || voiceDictatedInterim) return;
+    const pieces = _buildVoicePieces(voiceDictatedCommitted, "");
+    const pos = typeof input.selectionStart === "number" ? input.selectionStart : input.value.length;
+    if (pos !== pieces.cursorPos) {
+      _reanchorVoiceAtCursor();
     }
-    _syncVoiceBackdrop();
+  };
+  input.addEventListener("pointerup", handleCursorMove);
+  input.addEventListener("keyup", (e) => {
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
+      handleCursorMove();
+    }
   });
 
   input.addEventListener("scroll", () => {
@@ -830,17 +879,16 @@ function _applyVoiceText(committed, interim) {
   const input = document.getElementById("user-input");
   if (!input) return;
 
-  let full = committed || "";
-  if (interim && interim.trim()) {
-    full = _joinInline(full, interim);
-    voiceInterimLength = full.length - (committed ? committed.length : 0);
-  } else {
-    voiceInterimLength = 0;
-  }
+  voiceDictatedCommitted = committed || "";
+  voiceDictatedInterim = interim || "";
+  const pieces = _buildVoicePieces(voiceDictatedCommitted, voiceDictatedInterim);
 
   isProgrammaticVoiceEdit = true;
-  input.value = full;
+  input.value = pieces.full;
   autoExpand(input);
+  try {
+    input.setSelectionRange(pieces.cursorPos, pieces.cursorPos);
+  } catch (_) {}
   isProgrammaticVoiceEdit = false;
   _syncVoiceBackdrop();
 }
@@ -1005,13 +1053,13 @@ function _startLiveSpeechRecognition(onUnavailableFallback) {
           if (i > lastFinalIdx && transcript.trim()) {
             lastFinalIdx = i;
             hasLiveTranscript = true;
-            voiceCommittedText = _joinInline(voiceCommittedText, transcript);
+            voiceDictatedCommitted = _joinInline(voiceDictatedCommitted, transcript);
           }
         } else {
           interim += transcript;
         }
       }
-      _applyVoiceText(voiceCommittedText, interim);
+      _applyVoiceText(voiceDictatedCommitted, interim);
     };
 
     speechRecognition.onerror = (e) => {
@@ -1135,7 +1183,7 @@ function stopRecordingAndFinalize() {
       } catch (_) {}
     }
 
-    if (input && input.value.trim().length > voiceSplitIndex) {
+    if (voiceDictatedCommitted.trim() || voiceDictatedInterim.trim()) {
       hasLiveTranscript = true;
     }
 
@@ -1172,8 +1220,7 @@ async function _startMediaRecorderFallback(input) {
           const res = await fetch("/transcribe", { method: "POST", body: formData });
           const data = await res.json();
           if (data.text && input) {
-            input.value = _joinInline(input.value, data.text);
-            autoExpand(input);
+            _applyVoiceText(data.text, "");
           }
         }
       } catch (err) {
@@ -1207,10 +1254,13 @@ async function toggleRecording() {
   const statusText = document.getElementById("voice-status-text");
 
   hasLiveTranscript = false;
-  voiceInterimLength = 0;
   const currentVal = input ? input.value : "";
-  voiceSplitIndex = currentVal.length;
-  voiceCommittedText = currentVal;
+  const selStart = (input && typeof input.selectionStart === "number") ? input.selectionStart : currentVal.length;
+  const selEnd = (input && typeof input.selectionEnd === "number") ? input.selectionEnd : selStart;
+  voicePrefix = currentVal.slice(0, selStart);
+  voiceSuffix = currentVal.slice(selEnd);
+  voiceDictatedCommitted = "";
+  voiceDictatedInterim = "";
 
   const isMobile = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
   const hasSpeechApi = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -1221,6 +1271,9 @@ async function toggleRecording() {
       input.placeholder = "";
       input.classList.add("is-voice-mirror");
       input.focus();
+      try {
+        input.setSelectionRange(voicePrefix.length, voicePrefix.length);
+      } catch (_) {}
     }
     if (backdrop) backdrop.classList.remove("hidden");
     _syncVoiceBackdrop();
@@ -1275,8 +1328,7 @@ async function toggleRecording() {
           });
           const data = await res.json();
           if (data.text && input) {
-            input.value = _joinInline(input.value, data.text);
-            autoExpand(input);
+            _applyVoiceText(data.text, "");
           } else if (data.error) {
             console.warn("Transcription error:", data.error);
           }
@@ -1386,6 +1438,12 @@ async function sendMessage() {
 
   if (!currentChatId) {
     await startNewHistoryEntry(text || "Image Upload");
+  } else if (text && !_GREETING_TITLE_RE.test(text)) {
+    dbGetChat(currentChatId).then(chat => {
+      if (chat && chat.needsSmartTitle) {
+        generateAndApplySmartTitle(currentChatId, text);
+      }
+    });
   }
 
   addTypingIndicator();
@@ -1407,7 +1465,7 @@ async function sendMessage() {
           const imgs = (Array.isArray(m.images) && m.images.length) ? m.images : (m.image ? [m.image] : []);
           const dataImgs = imgs.filter(u => typeof u === "string" && u.startsWith("data:image/"));
           if (dataImgs.length) {
-            fallbackImages = dataImgs.slice(-7);
+            fallbackImages = dataImgs.slice(-10);
             break;
           }
         }
@@ -1607,17 +1665,54 @@ async function getHistory() {
   return await dbGetAllChats();
 }
 
+const _GREETING_TITLE_RE = /^(hi|hello|hey|salam|assalam\w*|how are you|good\s*(morning|evening|night)|ok|okay)\W*$/i;
+
+async function generateAndApplySmartTitle(chatId, promptText) {
+  if (!chatId || !promptText || !promptText.trim()) return;
+  try {
+    const res = await fetch("/generate-title", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: promptText })
+    });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    const smartTitle = (data.title || "").trim();
+    if (!smartTitle) return;
+
+    const chat = await dbGetChat(chatId);
+    if (chat) {
+      chat.title = smartTitle;
+      chat.needsSmartTitle = false;
+      await dbSaveChat(chat);
+      if (currentChatId === chatId) {
+        updateChatTitle(smartTitle);
+      }
+      await renderHistory();
+    }
+  } catch (e) {
+    console.warn("Smart title generation skipped:", e);
+  }
+}
+
 async function startNewHistoryEntry(firstMessage) {
   currentChatId = "chat-" + Date.now();
-  const initialTitle = firstMessage.length > 30 ? firstMessage.slice(0, 30) + "…" : firstMessage;
+  const cleanFirst = (firstMessage || "").trim();
+  const isGreeting = _GREETING_TITLE_RE.test(cleanFirst);
+  const initialTitle = cleanFirst.length > 30 ? cleanFirst.slice(0, 30) + "…" : (cleanFirst || "New Chat");
   await dbSaveChat({
     id: currentChatId,
     title: initialTitle,
     messages: [],
-    pinned: false
+    pinned: false,
+    needsSmartTitle: isGreeting
   });
   updateChatTitle(initialTitle);
   await renderHistory();
+
+  if (!isGreeting && cleanFirst && cleanFirst !== "Image Upload") {
+    generateAndApplySmartTitle(currentChatId, cleanFirst);
+  }
 }
 
 async function saveCurrentChat() {
