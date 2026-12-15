@@ -937,6 +937,9 @@ function _startLiveSpeechRecognition() {
     speechRecognition.interimResults = true;
     speechRecognition.lang = navigator.language || "en-US";
 
+    let lastFinalIdx = -1;
+    let lastRestartAt = 0;
+
     speechRecognition.onresult = (event) => {
       if (!isRecording) return;
       let interim = "";
@@ -944,7 +947,8 @@ function _startLiveSpeechRecognition() {
         const result = event.results[i];
         const transcript = result[0] ? result[0].transcript : "";
         if (result.isFinal) {
-          if (transcript.trim()) {
+          if (i > lastFinalIdx && transcript.trim()) {
+            lastFinalIdx = i;
             hasLiveTranscript = true;
             voiceCommittedText = _joinInline(voiceCommittedText, transcript);
           }
@@ -963,9 +967,15 @@ function _startLiveSpeechRecognition() {
 
     speechRecognition.onend = () => {
       if (isRecording && speechRecognition) {
-        try {
-          speechRecognition.start();
-        } catch (_) {}
+        const now = Date.now();
+        if (now - lastRestartAt < 250) return;
+        lastRestartAt = now;
+        lastFinalIdx = -1;
+        setTimeout(() => {
+          if (isRecording && speechRecognition) {
+            try { speechRecognition.start(); } catch (_) {}
+          }
+        }, 120);
       }
     };
 
@@ -1242,6 +1252,7 @@ async function sendMessage() {
   const text = input.value.trim();
   const base64Img = currentImageBase64;
   
+  if (activeController) return;
   if (!text && !base64Img) return;
 
   // Remove old suggestion chips from previous turns
@@ -1304,6 +1315,11 @@ async function sendMessage() {
     }
 
     const cleanReply = typeof stripMemoryTags === 'function' ? stripMemoryTags(fullReply) : fullReply;
+
+    if (typeof handleStreamedImageDirective === "function") {
+      const triggered = await handleStreamedImageDirective(wrapper, text, cleanReply, activeController.signal);
+      if (triggered) return;
+    }
 
     await fetch("/save-message", {
       method: "POST",

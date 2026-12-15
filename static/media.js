@@ -85,7 +85,6 @@ function renderBatchLoadingCards(wrapper, count) {
 }
 
 function renderFinishedImageIntoSlot(slotEl, url, isMulti = false) {
-  // Borderless, clean rounded image with NO purple box or bottom bar
   slotEl.classList.remove("is-loading", "axon-media-card");
   slotEl.classList.add("axon-image-clean");
   const imgBoxH = isMulti ? "h-[195px]" : "h-[240px]";
@@ -144,7 +143,6 @@ function attachActionBarDownloadBtn(wrapper, urls) {
     });
   };
 
-  // Insert right next to the Copy button
   const regenBtn = actionRow.querySelector(".regenerate-btn");
   if (regenBtn) {
     actionRow.insertBefore(dlBtn, regenBtn);
@@ -173,6 +171,15 @@ function _getLastImagePromptFromHistory() {
   return "";
 }
 
+function _getRecentHistoryForRouter() {
+  if (typeof currentMessages === "undefined" || !Array.isArray(currentMessages)) return [];
+  return currentMessages.slice(-6).map((m) => ({
+    role: m.role === "user" ? "user" : "assistant",
+    content: m.content || "",
+    imagePrompt: m.imagePrompt || "",
+  }));
+}
+
 async function _requestSingleImage(prompt, signal) {
   for (let attempt = 0; attempt < 2; attempt++) {
     if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
@@ -197,7 +204,7 @@ async function _requestSingleImage(prompt, signal) {
   }
 }
 
-async function runImageBatchGeneration(rawUserText, promptsList, signal) {
+async function runImageBatchGeneration(rawUserText, promptsList, signal, existingWrapper = null, saveUserTurn = true) {
   const prompts = (Array.isArray(promptsList) ? promptsList : [promptsList])
     .map((p) => String(p || "").trim())
     .filter(Boolean)
@@ -205,7 +212,7 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal) {
 
   if (prompts.length === 0) return;
 
-  const wrapper = addBubble("bot", "");
+  const wrapper = existingWrapper || addBubble("bot", "");
   const slots = renderBatchLoadingCards(wrapper, prompts.length);
   const isMulti = prompts.length > 1;
   const generatedUrls = new Array(prompts.length).fill(null);
@@ -234,17 +241,17 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal) {
   attachActionBarDownloadBtn(wrapper, validUrls);
 
   const combinedPrompt = prompts.join(" | ");
-  const summaryText =
-    validUrls.length > 1
-      ? `I created ${validUrls.length} images for: "${combinedPrompt}".`
-      : `I created an image for: "${prompts[0]}".`;
+  // Store internal context summary (avoid phrases that trick chat models into mimicking text-only image claims)
+  const summaryText = `[Image generated and displayed to user for prompt: "${combinedPrompt}"]`;
   wrapper.dataset.fullText = summaryText;
 
-  await fetch("/save-message", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ role: "user", content: rawUserText }),
-  });
+  if (saveUserTurn) {
+    await fetch("/save-message", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: "user", content: rawUserText }),
+    });
+  }
   await fetch("/save-message", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -270,15 +277,41 @@ async function runImageBatchGeneration(rawUserText, promptsList, signal) {
   }
 }
 
+async function handleStreamedImageDirective(wrapper, rawUserText, fullReply, signal) {
+  if (!fullReply) return false;
+
+  // Match [[GENERATE_IMAGES: [...]]] or [[GENERATE_IMAGE: ...]]
+  const multiMatch = fullReply.match(/\[\[GENERATE_IMAGES:\s*(\[[\s\S]*?\])\s*\]\]/i);
+  if (multiMatch) {
+    try {
+      const arr = JSON.parse(multiMatch[1]);
+      if (Array.isArray(arr) && arr.length > 0) {
+        await runImageBatchGeneration(rawUserText, arr, signal, wrapper, false);
+        return true;
+      }
+    } catch (_) {}
+  }
+
+  const singleMatch = fullReply.match(/\[\[GENERATE_IMAGE:\s*([^\]]+?)\s*\]\]/i);
+  if (singleMatch && singleMatch[1]) {
+    await runImageBatchGeneration(rawUserText, [singleMatch[1].trim()], signal, wrapper, false);
+    return true;
+  }
+
+  return false;
+}
+
 async function detectAndHandleMedia(text, currentModelId, signal) {
   try {
     const lastImgPrompt = _getLastImagePromptFromHistory();
+    const recentHistory = _getRecentHistoryForRouter();
     const res = await fetch("/detect-media-intent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         message: text,
         last_image_prompt: lastImgPrompt,
+        recent_history: recentHistory,
       }),
       signal,
     });

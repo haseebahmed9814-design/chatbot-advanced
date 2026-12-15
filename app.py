@@ -24,12 +24,13 @@ MODEL_NAME = "qwen/qwen3.8-27b"
 SYSTEM_PROMPT = {
     "role": "system",
     "content": (
-        "You are a helpful, friendly assistant operating within Axon AI, an advanced AI chatbot platform designed and engineered by Muhammad Haseeb Ahmad. "
-        "Be strictly factual, accurate, and grounded; never fabricate or guess facts or visual details you cannot observe. You have full built-in capability to generate images and analyze images directly in this chat. "
-        "If a user asks whether you can create or generate images, confirm clearly that yes, you can create images right here. "
-        "Video generation and music generation are currently unavailable from the server side; if asked about video or music generation, "
-        "politely explain that the feature is currently unavailable from the server side. "
-        "Never output JSON tool calls like dalle.text2im or fake function calls; always reply in normal natural text. Never mention any external third-party image, video, or music API provider names."
+        "You are a helpful, friendly assistant operating within Axon AI, designed and engineered by Muhammad Haseeb Ahmad. "
+        "GREETING RULE: When the user sends a simple greeting like 'hi', 'hello', 'hey', or 'salam', reply ONLY with a brief 1-sentence greeting—do NOT introduce yourself or list capabilities unless asked. "
+        "Be strictly factual, accurate, and grounded; never fabricate or guess facts or visual details you cannot observe. "
+        "Axon AI supports built-in image generation and image analysis. "
+        "CRITICAL: NEVER claim 'I created an image' in plain text and NEVER output fake JSON tool calls like dalle.text2im. "
+        "If the user wants an image generated or recreated and it reached you as text, output ONLY [[GENERATE_IMAGE: <detailed prompt>]] (or [[GENERATE_IMAGES: [\"p1\", \"p2\"]]]). "
+        "Video and music generation are currently unavailable from the server side; if asked, state that politely without naming any external provider."
     )
 }
 
@@ -274,6 +275,8 @@ def stream_gemini_response(messages, model=GEMINI_MODEL, web_search=False):
                     continue
                 parts = (candidates[0].get("content") or {}).get("parts") or []
                 for p in parts:
+                    if p.get("thought"):
+                        continue
                     txt = p.get("text")
                     if txt:
                         yield txt
@@ -758,6 +761,35 @@ _IMAGE_CONTEXT_FOLLOWUP_RE = re.compile(
 )
 
 
+def _classify_intent_with_gemini(classifier_prompt, user_ctx_payload):
+    """Fallback intent classifier using fast Gemini 3.5 Flash-Lite if Groq helper fails."""
+    if not GEMINI_API_KEY:
+        return ""
+    import json
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"gemini-3.5-flash-lite:generateContent?key={urllib.parse.quote(GEMINI_API_KEY, safe='')}"
+    )
+    payload = {
+        "systemInstruction": {"parts": [{"text": classifier_prompt}]},
+        "contents": [{"role": "user", "parts": [{"text": user_ctx_payload}]}],
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 400},
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=12) as resp:
+        res = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    cands = res.get("candidates") or []
+    if not cands:
+        return ""
+    parts = (cands[0].get("content") or {}).get("parts") or []
+    return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+
+
 @app.route("/detect-media-intent", methods=["POST"])
 def detect_media_intent():
     """Context-aware detection of image, video, or music generation requests and visual edits."""
@@ -771,7 +803,7 @@ def detect_media_intent():
         cmd = slash.group(1).lower()
         clean_prompt = slash.group(2).strip()
         if cmd in ("image", "img"):
-            return jsonify({"media_type": "image", "prompt": clean_prompt})
+            return jsonify({"media_type": "image", "prompts": [clean_prompt], "prompt": clean_prompt})
         if cmd in ("video", "vid"):
             return jsonify({"media_type": "unavailable", "unavailable_kind": "Video generation"})
         return jsonify({"media_type": "unavailable", "unavailable_kind": "Music generation"})
@@ -779,41 +811,47 @@ def detect_media_intent():
     if _GREETING_ONLY_RE.match(text):
         return jsonify({"media_type": None})
 
-    last_img_prompt = (session.get("last_image_prompt") or data.get("last_image_prompt") or "").strip()
+    # Combine frontend recent_history (bulletproof on mobile) + Flask session messages
+    frontend_hist = data.get("recent_history")
+    if isinstance(frontend_hist, list) and frontend_hist:
+        recent_msgs = [m for m in frontend_hist if isinstance(m, dict) and m.get("role") in ("user", "assistant")][-6:]
+    else:
+        recent_msgs = [m for m in session.get("messages", []) if m.get("role") in ("user", "assistant")][-6:]
+
+    last_img_prompt = (data.get("last_image_prompt") or session.get("last_image_prompt") or "").strip()
+    # Recover last_img_prompt from recent_msgs if needed
+    if not last_img_prompt:
+        for m in reversed(recent_msgs):
+            if m.get("imagePrompt"):
+                last_img_prompt = str(m["imagePrompt"]).strip()
+                break
+
     has_media_words = bool(_MEDIA_TRIGGER_RE.search(text))
-    has_ctx_followup = bool(last_img_prompt and _IMAGE_CONTEXT_FOLLOWUP_RE.search(text))
+    has_ctx_followup = bool((last_img_prompt or recent_msgs) and _IMAGE_CONTEXT_FOLLOWUP_RE.search(text))
 
     if not has_media_words and not has_ctx_followup:
         return jsonify({"media_type": None})
 
-    if not GROQ_API_KEY:
-        if _IMAGE_ACTION_FALLBACK_RE.search(text):
-            return jsonify({"media_type": "image", "prompt": text})
-        return jsonify({"media_type": None})
-
-    # Gather last 6 non-system turns for conversational context
-    recent_msgs = [m for m in session.get("messages", []) if m.get("role") in ("user", "assistant")][-6:]
     ctx_lines = []
     for m in recent_msgs:
         c = m.get("content", "")
         if isinstance(c, str) and c.strip():
-            ctx_lines.append(f"{m['role'].upper()}: {c.strip()[:220]}")
+            ctx_lines.append(f"{m['role'].upper()}: {c.strip()[:240]}")
     ctx_block = "\n".join(ctx_lines) if ctx_lines else "None"
 
     classifier_prompt = (
-        "You are an intent router for Axon AI. Decide whether the user's LATEST message wants to GENERATE/EDIT/RE-CREATE one or more images, video, or music using conversation context.\n"
+        "You are an intent router for Axon AI. Decide whether the user's LATEST message wants to GENERATE, RE-CREATE, or MODIFY one or more images, video, or music using conversation context.\n"
         "Return ONLY raw JSON with keys: media_type (\"image\", \"video\", \"music\", or null), prompts (array of 1 to 7 strings), and prompt (first string).\n\n"
         "CRITICAL CONTEXT & MULTI-IMAGE RULES:\n"
-        "1. SINGLE OR MULTIPLE IMAGES (MAX 7):\n"
-        "   - If the user asks for N images (e.g. '3 images of a dog', 'create 5 images', 'teen tasveerein banao'), output an array of N distinct, detailed prompts in 'prompts' (capped at MAXIMUM 7 even if user asks for more!).\n"
-        "   - If they want variations of one subject (e.g. '3 images of a cute dog'), make N distinct creative angles/poses/styles of that subject.\n"
-        "   - If they specify DIFFERENT subjects in one message (e.g. 'make 3 images: a red car, a blue cat, and a sunset mountain'), put each distinct subject as its own item in 'prompts'.\n"
-        "2. CONTEXT CONTINUATION:\n"
-        "   - If there was a previously generated image in this chat and the user asks for a modification, variation, or continuation "
-        "(e.g. 'make it wearing sunglasses', '3 more like this', 'change background to night', 'ek aur banao', 'dubara'), "
-        "set media_type = \"image\" AND combine the previous subject + new instruction into each prompt in 'prompts'.\n"
-        "3. Handle typos ('genreat', 'creat', 'mak') and Roman Urdu ('banao', 'tasveer', 'teen', 'ek aur', 'dubara').\n"
-        "4. Set media_type = null if the user is asking a QUESTION ABOUT images ('explain these images', 'describe it', 'can you generate images?') or normal chat/coding.\n"
+        "1. RE-CREATE / AGAIN / CONTINUE:\n"
+        "   - If the user says things like 'create the images again', 'create again', 'generate again', 'make it again', 'one more', 'dubara banao', 'ek aur', or asks for a modification ('make it wearing sunglasses', 'in snow', 'without hat'), "
+        "set media_type = \"image\" AND build complete self-contained prompt(s) using the Last generated image prompt / recent conversation!\n"
+        "   - If they previously generated N images (e.g. 3 images) and say 'create the images again', generate 3 variations of the same subject (or the same count up to 7).\n"
+        "2. SINGLE OR MULTIPLE IMAGES (MAX 7):\n"
+        "   - If the user asks for N images (e.g. '3 images of a dog', 'teen tasveerein'), output N distinct prompts in 'prompts' (capped at MAXIMUM 7!).\n"
+        "   - If they specify DIFFERENT subjects in one message, put each subject as its own item in 'prompts'.\n"
+        "3. Handle typos ('genreat', 'creat', 'mak', 'imags') and Roman Urdu ('banao', 'tasveer', 'teen', 'ek aur', 'dubara').\n"
+        "4. Set media_type = null ONLY if the user is asking a QUESTION ABOUT images ('explain these images', 'describe it', 'can you generate images?') or normal chat/coding.\n"
         "5. Set media_type = \"video\" for video/animation, or \"music\" for song/music."
     )
 
@@ -823,40 +861,58 @@ def detect_media_intent():
         f"Latest user message: {text}"
     )
 
-    try:
-        raw = call_fast_helper_llm([
-            {"role": "system", "content": classifier_prompt},
-            {"role": "user", "content": user_ctx_payload},
-        ], max_tokens=500, temperature=0.2)
-        raw = re.sub(r"^```json\s*", "", raw, flags=re.IGNORECASE)
-        raw = re.sub(r"^```\s*", "", raw)
-        raw = re.sub(r"\s*```$", "", raw).strip()
-        import json
-        parsed = json.loads(raw)
-        mtype = parsed.get("media_type")
-        if mtype == "image":
-            raw_prompts = parsed.get("prompts")
-            if isinstance(raw_prompts, list):
-                clean_prompts = [str(p).strip() for p in raw_prompts if str(p).strip()][:7]
-            else:
-                clean_prompts = []
-            if not clean_prompts:
-                single = (parsed.get("prompt") or text).strip()
-                clean_prompts = [single]
-            return jsonify({
-                "media_type": "image",
-                "prompts": clean_prompts,
-                "prompt": clean_prompts[0],
-            })
-        if mtype == "video":
-            return jsonify({"media_type": "unavailable", "unavailable_kind": "Video generation"})
-        if mtype == "music":
-            return jsonify({"media_type": "unavailable", "unavailable_kind": "Music generation"})
-    except Exception as e:
-        print("Media intent detection error:", e)
-        if _IMAGE_ACTION_FALLBACK_RE.search(text) and "?" not in text:
-            merged = f"{last_img_prompt}, {text}" if last_img_prompt else text
+    raw = ""
+    if GROQ_API_KEY:
+        try:
+            raw = call_fast_helper_llm([
+                {"role": "system", "content": classifier_prompt},
+                {"role": "user", "content": user_ctx_payload},
+            ], max_tokens=500, temperature=0.2)
+        except Exception as e:
+            print("Groq intent classifier fallback -> Gemini:", e)
+
+    if not raw and GEMINI_API_KEY:
+        try:
+            raw = _classify_intent_with_gemini(classifier_prompt, user_ctx_payload)
+        except Exception as e:
+            print("Gemini intent classifier error:", e)
+
+    if raw:
+        try:
+            raw = re.sub(r"^```json\s*", "", raw, flags=re.IGNORECASE)
+            raw = re.sub(r"^```\s*", "", raw)
+            raw = re.sub(r"\s*```$", "", raw).strip()
+            import json
+            parsed = json.loads(raw)
+            mtype = parsed.get("media_type")
+            if mtype == "image":
+                raw_prompts = parsed.get("prompts")
+                if isinstance(raw_prompts, list):
+                    clean_prompts = [str(p).strip() for p in raw_prompts if str(p).strip()][:7]
+                else:
+                    clean_prompts = []
+                if not clean_prompts:
+                    single = (parsed.get("prompt") or last_img_prompt or text).strip()
+                    clean_prompts = [single]
+                return jsonify({
+                    "media_type": "image",
+                    "prompts": clean_prompts,
+                    "prompt": clean_prompts[0],
+                })
+            if mtype == "video":
+                return jsonify({"media_type": "unavailable", "unavailable_kind": "Video generation"})
+            if mtype == "music":
+                return jsonify({"media_type": "unavailable", "unavailable_kind": "Music generation"})
+        except Exception as e:
+            print("Media intent JSON parse error:", e)
+
+    # Deterministic last-resort fallback so clear image/retry requests never fall through to fake text
+    if "?" not in text:
+        if _IMAGE_ACTION_FALLBACK_RE.search(text):
+            merged = last_img_prompt if (last_img_prompt and re.search(r"\b(again|same|dubara|phir)\b", text, re.I)) else (f"{last_img_prompt}, {text}" if last_img_prompt and len(text.split()) <= 5 else text)
             return jsonify({"media_type": "image", "prompts": [merged], "prompt": merged})
+        if last_img_prompt and re.search(r"\b(again|another|one more|dubara|ek aur)\b", text, re.I):
+            return jsonify({"media_type": "image", "prompts": [last_img_prompt], "prompt": last_img_prompt})
 
     return jsonify({"media_type": None})
 
