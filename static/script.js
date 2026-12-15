@@ -927,9 +927,60 @@ function _stopPitchVisualizer() {
   });
 }
 
-function _startLiveSpeechRecognition() {
+let mobileVoiceEnergy = 0;
+let mobileBarsFrame = null;
+
+function _boostMobileVoiceEnergy(level = 0.85) {
+  mobileVoiceEnergy = Math.max(mobileVoiceEnergy, level);
+}
+
+function _startMobileSpeechBars() {
+  const bar1 = document.getElementById("voice-bar-1");
+  const bar2 = document.getElementById("voice-bar-2");
+  const bar3 = document.getElementById("voice-bar-3");
+  if (!bar1 || !bar2 || !bar3) return;
+
+  let h1 = 5, h2 = 7, h3 = 5;
+  let phase = 0;
+  const tick = () => {
+    if (!isRecording) return;
+    phase += 0.22;
+    mobileVoiceEnergy *= 0.92;
+    const e = Math.min(1, mobileVoiceEnergy);
+    const wave1 = 0.5 + 0.5 * Math.sin(phase);
+    const wave2 = 0.5 + 0.5 * Math.sin(phase + 1.3);
+    const wave3 = 0.5 + 0.5 * Math.sin(phase + 2.6);
+
+    const t1 = 5 + e * (4 + wave1 * 7);
+    const t2 = 6 + e * (5 + wave2 * 8);
+    const t3 = 5 + e * (4 + wave3 * 7);
+
+    h1 += (t1 - h1) * 0.28;
+    h2 += (t2 - h2) * 0.30;
+    h3 += (t3 - h3) * 0.28;
+
+    bar1.style.height = h1.toFixed(1) + "px";
+    bar2.style.height = h2.toFixed(1) + "px";
+    bar3.style.height = h3.toFixed(1) + "px";
+    mobileBarsFrame = requestAnimationFrame(tick);
+  };
+  mobileBarsFrame = requestAnimationFrame(tick);
+}
+
+function _stopMobileSpeechBars() {
+  if (mobileBarsFrame) {
+    cancelAnimationFrame(mobileBarsFrame);
+    mobileBarsFrame = null;
+  }
+  mobileVoiceEnergy = 0;
+}
+
+function _startLiveSpeechRecognition(onUnavailableFallback) {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRec) return;
+  if (!SpeechRec) {
+    if (onUnavailableFallback) onUnavailableFallback();
+    return false;
+  }
 
   try {
     speechRecognition = new SpeechRec();
@@ -940,8 +991,12 @@ function _startLiveSpeechRecognition() {
     let lastFinalIdx = -1;
     let lastRestartAt = 0;
 
+    speechRecognition.onspeechstart = () => _boostMobileVoiceEnergy(0.75);
+    speechRecognition.onsoundstart = () => _boostMobileVoiceEnergy(0.5);
+
     speechRecognition.onresult = (event) => {
       if (!isRecording) return;
+      _boostMobileVoiceEnergy(0.95);
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
@@ -960,6 +1015,11 @@ function _startLiveSpeechRecognition() {
     };
 
     speechRecognition.onerror = (e) => {
+      if (e.error === "audio-capture" || e.error === "service-not-allowed") {
+        console.warn("SpeechRecognition unavailable, falling back:", e.error);
+        if (onUnavailableFallback) onUnavailableFallback();
+        return;
+      }
       if (e.error !== "no-speech" && e.error !== "aborted") {
         console.warn("Live speech recognition note:", e.error);
       }
@@ -980,9 +1040,12 @@ function _startLiveSpeechRecognition() {
     };
 
     speechRecognition.start();
+    return true;
   } catch (e) {
     console.warn("Web Speech API start error:", e);
     speechRecognition = null;
+    if (onUnavailableFallback) onUnavailableFallback();
+    return false;
   }
 }
 
@@ -1005,7 +1068,6 @@ function _resetVoiceUI() {
   const input = document.getElementById("user-input");
   const backdrop = document.getElementById("user-input-backdrop");
   const inlineStatus = document.getElementById("voice-inline-status");
-  const pitchBars = document.getElementById("voice-pitch-bars");
   const statusText = document.getElementById("voice-status-text");
 
   _setMicIconIdle(micBtn, micIcon);
@@ -1019,9 +1081,9 @@ function _resetVoiceUI() {
     backdrop.innerHTML = "";
   }
   if (inlineStatus) inlineStatus.classList.add("hidden");
-  
   if (statusText) statusText.classList.add("hidden");
   _stopPitchVisualizer();
+  _stopMobileSpeechBars();
 
   if (recordingStream) {
     recordingStream.getTracks().forEach((track) => track.stop());
@@ -1037,7 +1099,6 @@ function stopRecordingAndFinalize() {
 
     const micBtn = document.getElementById("mic-btn");
     const micIcon = document.getElementById("mic-icon");
-    const pitchBars = document.getElementById("voice-pitch-bars");
     const statusText = document.getElementById("voice-status-text");
     const input = document.getElementById("user-input");
     const backdrop = document.getElementById("user-input-backdrop");
@@ -1058,12 +1119,12 @@ function stopRecordingAndFinalize() {
       micIcon.className = "material-symbols-outlined text-[18px] md:text-[20px] animate-spin";
       micIcon.innerText = "hourglass_empty";
     }
-    
     if (statusText) {
       statusText.textContent = "Finalizing...";
       statusText.classList.remove("hidden");
     }
     _stopPitchVisualizer();
+    _stopMobileSpeechBars();
 
     if (speechRecognition) {
       const rec = speechRecognition;
@@ -1074,7 +1135,6 @@ function stopRecordingAndFinalize() {
       } catch (_) {}
     }
 
-    // Keep whatever inline text (including user edits & trailing interim) is already in #user-input
     if (input && input.value.trim().length > voiceSplitIndex) {
       hasLiveTranscript = true;
     }
@@ -1090,6 +1150,49 @@ function stopRecordingAndFinalize() {
   });
 }
 
+async function _startMediaRecorderFallback(input) {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!isRecording) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    recordingStream = stream;
+    mediaRecorder = new MediaRecorder(stream);
+    audioChunks = [];
+    mediaRecorder.ondataavailable = (event) => {
+      if (event.data.size > 0) audioChunks.push(event.data);
+    };
+    mediaRecorder.onstop = async () => {
+      try {
+        if (!hasLiveTranscript && audioChunks.length > 0) {
+          const audioBlob = new Blob(audioChunks, { type: "audio/webm" });
+          const formData = new FormData();
+          formData.append("audio", audioBlob, "recording.webm");
+          const res = await fetch("/transcribe", { method: "POST", body: formData });
+          const data = await res.json();
+          if (data.text && input) {
+            input.value = _joinInline(input.value, data.text);
+            autoExpand(input);
+          }
+        }
+      } catch (err) {
+        console.error("Transcription failed", err);
+      } finally {
+        _resetVoiceUI();
+        const done = stopFinalizeResolver;
+        stopFinalizeResolver = null;
+        if (done) done();
+      }
+    };
+    mediaRecorder.start();
+    _stopMobileSpeechBars();
+    _startPitchVisualizer(stream);
+  } catch (err) {
+    console.error("Mic fallback error:", err);
+  }
+}
+
 async function toggleRecording() {
   if (isRecording) {
     await stopRecordingAndFinalize();
@@ -1101,21 +1204,58 @@ async function toggleRecording() {
   const inputWrapper = document.getElementById("input-wrapper");
   const input = document.getElementById("user-input");
   const backdrop = document.getElementById("user-input-backdrop");
-  const inlineStatus = document.getElementById("voice-inline-status");
-  const pitchBars = document.getElementById("voice-pitch-bars");
   const statusText = document.getElementById("voice-status-text");
+
+  hasLiveTranscript = false;
+  voiceInterimLength = 0;
+  const currentVal = input ? input.value : "";
+  voiceSplitIndex = currentVal.length;
+  voiceCommittedText = currentVal;
+
+  const isMobile = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
+  const hasSpeechApi = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  const activateRecordingUI = () => {
+    isRecording = true;
+    if (input) {
+      input.placeholder = "";
+      input.classList.add("is-voice-mirror");
+      input.focus();
+    }
+    if (backdrop) backdrop.classList.remove("hidden");
+    _syncVoiceBackdrop();
+
+    if (micBtn) {
+      micBtn.classList.add("recording-pulse", "is-recording-btn");
+      micBtn.title = "Stop Recording";
+      micBtn.setAttribute("aria-label", "Stop Recording");
+    }
+    if (micIcon) {
+      micIcon.className = "flex items-center justify-center";
+      micIcon.innerHTML = '<span id="voice-pitch-bars" class="axon-pitch-bars" aria-hidden="true"><span id="voice-bar-1" class="axon-pitch-bar" style="background:#ffffff;"></span><span id="voice-bar-2" class="axon-pitch-bar" style="background:#ffffff;"></span><span id="voice-bar-3" class="axon-pitch-bar" style="background:#ffffff;"></span></span>';
+    }
+    if (inputWrapper) inputWrapper.classList.add("recording-glow");
+    if (statusText) statusText.classList.add("hidden");
+  };
+
+  // On mobile phones, getUserMedia + MediaRecorder locks the hardware mic and blocks SpeechRecognition.
+  // So on mobile, give exclusive mic access to SpeechRecognition first (with MediaRecorder fallback if needed).
+  if (isMobile && hasSpeechApi) {
+    activateRecordingUI();
+    _startMobileSpeechBars();
+    _startLiveSpeechRecognition(() => {
+      if (isRecording && !mediaRecorder) {
+        _startMediaRecorderFallback(input);
+      }
+    });
+    return;
+  }
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     recordingStream = stream;
     mediaRecorder = new MediaRecorder(stream);
     audioChunks = [];
-    hasLiveTranscript = false;
-    voiceInterimLength = 0;
-
-    const currentVal = input ? input.value : "";
-    voiceSplitIndex = currentVal.length;
-    voiceCommittedText = currentVal;
 
     mediaRecorder.ondataavailable = (event) => {
       if (event.data.size > 0) {
@@ -1151,32 +1291,10 @@ async function toggleRecording() {
       }
     };
 
-    isRecording = true;
+    activateRecordingUI();
     mediaRecorder.start();
-
-    if (input) {
-      input.placeholder = ""; // Remove "Message..." immediately when speaking starts
-      input.classList.add("is-voice-mirror");
-      input.focus();
-    }
-    if (backdrop) backdrop.classList.remove("hidden");
-    _syncVoiceBackdrop();
-
-    if (micBtn) {
-      micBtn.classList.add("recording-pulse", "is-recording-btn");
-      micBtn.title = "Stop Recording";
-      micBtn.setAttribute("aria-label", "Stop Recording");
-    }
-    if (micIcon) {
-      micIcon.className = "flex items-center justify-center";
-      micIcon.innerHTML = '<span id="voice-pitch-bars" class="axon-pitch-bars" aria-hidden="true"><span id="voice-bar-1" class="axon-pitch-bar" style="background:#ffffff;"></span><span id="voice-bar-2" class="axon-pitch-bar" style="background:#ffffff;"></span><span id="voice-bar-3" class="axon-pitch-bar" style="background:#ffffff;"></span></span>';
-    }
-    if (inputWrapper) inputWrapper.classList.add("recording-glow");
-    
-    if (statusText) statusText.classList.add("hidden");
-
     _startPitchVisualizer(stream);
-    _startLiveSpeechRecognition();
+    _startLiveSpeechRecognition(null);
   } catch (err) {
     console.error("Mic permission denied", err);
     alert("Please allow microphone access to use voice input.");
