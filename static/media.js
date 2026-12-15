@@ -23,39 +23,57 @@ function _triggerBlobDownload(blob, filename) {
   const blobUrl = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = blobUrl;
-  a.download = filename || "axon-ai-image.png";
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
 }
 
-async function downloadImageAsPng(src, filename = "axon-ai-image.png") {
+function _extFromImageSrc(src) {
+  if (!src) return "jpg";
+  if (src.startsWith("data:")) {
+    const mime = ((src.match(/^data:([^;]+);/i) || [])[1] || "").toLowerCase();
+    if (mime.includes("png")) return "png";
+    if (mime.includes("webp")) return "webp";
+    if (mime.includes("gif")) return "gif";
+    return "jpg";
+  }
+  const clean = src.split("?")[0].split("#")[0];
+  const m = clean.match(/\.([a-z0-9]+)$/i);
+  return m ? m[1].toLowerCase() : "jpg";
+}
+
+async function downloadImageNative(src, baseName = "axon-ai-image") {
   if (!src) return;
+  const ext = _extFromImageSrc(src);
+  const filename = `${baseName}.${ext}`;
+
+  if (src.startsWith("data:")) {
+    try {
+      const parts = src.split(",");
+      const mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/jpeg";
+      const bin = atob(parts[1]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      _triggerBlobDownload(new Blob([arr], { type: mime }), filename);
+      return;
+    } catch (err) {
+      console.warn("Data URL blob download fallback:", err);
+    }
+  }
+
   try {
-    // Convert any image source (data URL or live /generated/*.png) into a guaranteed PNG Blob
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    await new Promise((resolve, reject) => {
-      img.onload = resolve;
-      img.onerror = reject;
-      img.src = src;
-    });
-    const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth || img.width || 1024;
-    canvas.height = img.naturalHeight || img.height || 1024;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(img, 0, 0);
-    const pngBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (pngBlob) {
-      _triggerBlobDownload(pngBlob, filename);
+    const resp = await fetch(src);
+    if (resp.ok) {
+      const blob = await resp.blob();
+      _triggerBlobDownload(blob, filename);
       return;
     }
   } catch (err) {
-    console.warn("Canvas PNG conversion fallback:", err);
+    console.warn("Fetch download fallback:", err);
   }
 
-  // Fallback direct download
   const a = document.createElement("a");
   a.href = src;
   a.download = filename;
@@ -69,7 +87,7 @@ function _openImageInNewTab(src) {
   if (src.startsWith("data:")) {
     try {
       const parts = src.split(",");
-      const mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/png";
+      const mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/jpeg";
       const bin = atob(parts[1]);
       const arr = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
@@ -96,7 +114,7 @@ function openImageLightbox(url) {
     dlBtn.href = "#";
     dlBtn.onclick = (e) => {
       e.preventDefault();
-      downloadImageAsPng(url, "axon-ai-image.png");
+      downloadImageNative(url, "axon-ai-image");
     };
   }
   if (tabBtn) {
@@ -170,13 +188,13 @@ function renderFinishedImageIntoSlot(slotEl, url, isMulti = false) {
 
   const dlBtn = document.createElement("button");
   dlBtn.type = "button";
-  dlBtn.title = "Download PNG";
-  dlBtn.setAttribute("aria-label", "Download PNG");
+  dlBtn.title = "Download image";
+  dlBtn.setAttribute("aria-label", "Download image");
   dlBtn.className = "axon-top-dl-btn";
   dlBtn.innerHTML = '<span class="material-symbols-outlined text-[17px]">download</span>';
   dlBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    downloadImageAsPng(url, "axon-ai-image.png");
+    downloadImageNative(url, "axon-ai-image");
   });
 
   box.appendChild(img);
@@ -209,12 +227,12 @@ function attachActionBarDownloadBtn(wrapper, urls) {
   const dlBtn = document.createElement("button");
   dlBtn.type = "button";
   dlBtn.className = "axon-action-dl-btn flex items-center justify-center p-1 rounded hover:bg-surface-variant dark:hover:bg-surface-container-high text-on-surface-variant dark-text-muted hover:text-primary transition-colors";
-  dlBtn.title = urls.length > 1 ? `Download ${urls.length} PNG images` : "Download PNG";
+  dlBtn.title = urls.length > 1 ? `Download ${urls.length} images` : "Download image";
   dlBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">download</span>';
   dlBtn.onclick = () => {
     urls.forEach((u, idx) => {
       setTimeout(() => {
-        downloadImageAsPng(u, urls.length > 1 ? `axon-ai-image-${idx + 1}.png` : "axon-ai-image.png");
+        downloadImageNative(u, urls.length > 1 ? `axon-ai-image-${idx + 1}` : "axon-ai-image");
       }, idx * 200);
     });
   };

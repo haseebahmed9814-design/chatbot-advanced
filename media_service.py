@@ -73,46 +73,56 @@ def _download_binary(url, headers=None, timeout=120, prefix="media", default_ext
 
 
 
-def _download_image_as_png(url, headers=None, timeout=90, prefix="img"):
-    """Download image bytes and save cleanly as a real PNG file."""
+def _download_image_native(url, headers=None, timeout=90, prefix="img"):
+    """Download image bytes in their native format (.jpg, .png, .webp, etc.) and build matching data_url."""
     _ensure_generated_dir()
     req = urllib.request.Request(url, headers=headers or {})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = resp.read()
-            ct = resp.headers.get("Content-Type", "")
-            if "application/json" in ct.lower():
+            ct = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if "application/json" in ct:
                 try:
                     err_json = json.loads(data.decode("utf-8", errors="ignore"))
                     raise RuntimeError(err_json.get("error") or err_json.get("message") or str(err_json))
                 except json.JSONDecodeError:
                     pass
 
-            filename = f"{prefix}_{uuid.uuid4().hex[:12]}.png"
-            filepath = os.path.join(GENERATED_DIR, filename)
-            data_url = ""
-            try:
-                import io
-                import base64
-                from PIL import Image
-                with Image.open(io.BytesIO(data)) as im:
-                    if im.mode not in ("RGB", "RGBA"):
-                        im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
-                    im.save(filepath, format="PNG")
+            ext = _ext_from_content_type(ct, ".jpg")
+            mime_map = {
+                ".png": "image/png",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".webp": "image/webp",
+                ".gif": "image/gif",
+            }
+            mime = ct if ct.startswith("image/") else mime_map.get(ext, "image/jpeg")
 
-                    # Create a compact high-quality JPEG data_url for permanent IndexedDB storage (mobile & laptop)
-                    thumb = im.convert("RGB")
-                    thumb.thumbnail((1024, 1024))
-                    buf = io.BytesIO()
-                    thumb.save(buf, format="JPEG", quality=90, optimize=True)
-                    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-                    data_url = f"data:image/jpeg;base64,{b64}"
-            except Exception:
-                with open(filepath, "wb") as f:
-                    f.write(data)
-                import base64
-                b64 = base64.b64encode(data).decode("ascii")
-                data_url = f"data:image/png;base64,{b64}"
+            filename = f"{prefix}_{uuid.uuid4().hex[:12]}{ext}"
+            filepath = os.path.join(GENERATED_DIR, filename)
+            with open(filepath, "wb") as f:
+                f.write(data)
+
+            import base64
+            # Keep native format & bytes if <= 1.2 MB; otherwise resize gently in same format
+            raw_for_b64 = data
+            if len(data) > 1200 * 1024:
+                try:
+                    import io
+                    from PIL import Image
+                    with Image.open(io.BytesIO(data)) as im:
+                        im.thumbnail((1024, 1024))
+                        buf = io.BytesIO()
+                        fmt = "PNG" if ext == ".png" else ("WEBP" if ext == ".webp" else "JPEG")
+                        if fmt == "JPEG" and im.mode not in ("RGB",):
+                            im = im.convert("RGB")
+                        im.save(buf, format=fmt, quality=90)
+                        raw_for_b64 = buf.getvalue()
+                except Exception:
+                    pass
+
+            b64 = base64.b64encode(raw_for_b64).decode("ascii")
+            data_url = f"data:{mime};base64,{b64}"
             return filename, f"/generated/{filename}", data_url
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", errors="ignore")
@@ -139,7 +149,7 @@ def generate_image(prompt, model="flux"):
         seed = random.randint(1, 2147483647)
         url = f"https://gen.pollinations.ai/image/{encoded}?model={urllib.parse.quote(m)}&seed={seed}&nologo=true&enhance=true"
         try:
-            _, local_url, data_url = _download_image_as_png(url, headers=headers, timeout=90, prefix="img")
+            _, local_url, data_url = _download_image_native(url, headers=headers, timeout=90, prefix="img")
             return {"url": local_url, "data_url": data_url, "model": m, "provider": "Pollinations.ai"}
         except Exception as e:
             last_err = e
