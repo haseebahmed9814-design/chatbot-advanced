@@ -735,7 +735,7 @@ def generate_title_route():
             print("Gemini title helper error:", e)
 
     if raw:
-        clean = raw.strip().strip('"'').splitlines()[0].strip()
+        clean = raw.strip().strip("\"'").splitlines()[0].strip()
         clean = re.sub(r"[.!?]+$", "", clean).strip()
         if clean:
             return jsonify({"title": clean[:40]})
