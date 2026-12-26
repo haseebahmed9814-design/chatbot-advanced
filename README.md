@@ -147,16 +147,19 @@ Open [http://localhost:5000](http://localhost:5000) in your browser.
 
 ---
 
-## 🚀 Production Deployment (Render)
+## 🚀 Production Deployment (Vercel — Recommended)
 
-This repository is pre-configured for automated deployment on **Render.com** via `render.yaml`:
+This repository is pre-configured for serverless deployment on **Vercel** via `vercel.json` and `api/index.py` (with `/tmp` safe storage and automatic bundle tracing).
 
-1. Ensure your **Environment Variables** are set in your Render Service Dashboard:
+1. Go to [vercel.com](https://vercel.com) → **Add New → Project** and import this GitHub repository (`chatbot-advanced`).
+2. Add your **Environment Variables** in **Project Settings → Environment Variables**:
    - `GROQ_API_KEY`
    - `GEMINI_API_KEY`
    - `POLLINATIONS_API_KEY`
-   - `FLASK_SECRET_KEY`
-2. Push updates to `master` to trigger automatic builds.
+   - `FLASK_SECRET_KEY` (any random secret string)
+3. Click **Deploy** (future pushes to `master` will auto-deploy).
+
+> **Alternative (Render):** `render.yaml` and `Procfile` are also preserved if you ever deploy to Render.com.
 
 ---
 

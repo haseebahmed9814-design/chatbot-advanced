@@ -1,4 +1,5 @@
 import os
+import tempfile
 import json
 import uuid
 import random
@@ -7,11 +8,18 @@ import urllib.parse
 import urllib.error
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-GENERATED_DIR = os.path.join(BASE_DIR, "generated_media")
+# Vercel serverless filesystem is read-only outside /tmp
+if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+    GENERATED_DIR = os.path.join(tempfile.gettempdir(), "axon_generated_media")
+else:
+    GENERATED_DIR = os.path.join(BASE_DIR, "generated_media")
 
 
 def _ensure_generated_dir():
-    os.makedirs(GENERATED_DIR, exist_ok=True)
+    try:
+        os.makedirs(GENERATED_DIR, exist_ok=True)
+    except OSError:
+        pass
 
 
 def _get_pollinations_key():
@@ -100,13 +108,16 @@ def _download_image_native(url, headers=None, timeout=90, prefix="img"):
 
             filename = f"{prefix}_{uuid.uuid4().hex[:12]}{ext}"
             filepath = os.path.join(GENERATED_DIR, filename)
-            with open(filepath, "wb") as f:
-                f.write(data)
+            try:
+                with open(filepath, "wb") as f:
+                    f.write(data)
+            except OSError:
+                pass
 
             import base64
-            # Keep native format & bytes if <= 1.2 MB; otherwise resize gently in same format
+            # Keep native format; gently scale only if > 380 KB so 10-image batches stay under Vercel's 4.5 MB limit
             raw_for_b64 = data
-            if len(data) > 1200 * 1024:
+            if len(data) > 380 * 1024:
                 try:
                     import io
                     from PIL import Image
